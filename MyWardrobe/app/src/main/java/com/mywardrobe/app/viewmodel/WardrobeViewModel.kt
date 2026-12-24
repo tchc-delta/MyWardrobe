@@ -110,7 +110,7 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
         item.notes.lowercase().contains(query)
       val matchesType = filter.selectedTypeId == null || sub?.typeId == filter.selectedTypeId
       val matchesSubType = filter.selectedSubTypeId == null || item.subtypeId == filter.selectedSubTypeId
-      val matchesMaterial = filter.selectedMaterialId == null || item.materialId == filter.selectedMater
+      val matchesMaterial = filter.selectedMaterialId == null || item.materialId == filter.selectedMaterialId
       val matchesColor = !filter.useColorFilter ||
         colorDistance(item.colorRgb, filter.targetColorRgb) <= 100.0
       
