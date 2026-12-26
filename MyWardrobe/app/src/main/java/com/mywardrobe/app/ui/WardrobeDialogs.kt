@@ -1,0 +1,522 @@
+package com.mywardrobe.app.ui
+
+import android.graphics.Color as AndroidColor
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.mywardrobe.app.data.ClothingItemEntity
+import com.mywardrobe.app.data.ClothingSubTypeEntity
+import com.mywardrobe.app.data.ClothingTypeEntity
+import com.mywardrobe.app.data.FolderEntity
+import com.mywardrobe.app.data.MaterialEntity
+import com.mywardrobe.app.viewmodel.FilterState
+import com.mywardrobe.app.viewmodel.SortOption
+import com.mywardrobe.app.viewmodel.WardrobeUiState
+import com.mywardrobe.app.viewmodel.WardrobeViewModel
+import java.io.File
+
+@Composable
+fun FilterSortPanel(
+  state: WardrobeUiState,
+  onUpdateFilter: ((FilterState) -> FilterState) -> Unit
+) {
+  val filter = state.filter
+  var r by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.red(filter.targetColorRgb).toF
+  var g by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.green(filter.targetColorRgb).t
+  var b by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.blue(filter.targetColorRgb).to
+  
+  Card(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(vertical = 6.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+  ) {
+    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      SimpleDropdown(
+        label = "Sort By",
+        selectedText = filter.sortOption.label,
+        options = SortOption.entries,
+        optionLabel = { it.label },
+        onSelect = { opt -> onUpdateFilter { it.copy(sortOption = opt) } }
+      )
+      
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) {
+          SimpleDropdown(
+            label = "Type",
+            selectedText = state.types.find { it.id == filter.selectedTypeId }?.name ?: "All",
+            options = listOf<ClothingTypeEntity?>(null) + state.types,
+            optionLabel = { it?.name ?: "All" },
+            onSelect = { t -> onUpdateFilter { it.copy(selectedTypeId = t?.id, selectedSubTypeId =
+          )
+        }
+        Box(Modifier.weight(1f)) {
+          val subs = filter.selectedTypeId?.let { tid -> state.subTypes.filter { it.typeId == tid }
+          SimpleDropdown(
+            label = "Sub-Type",
+            selectedText = subs.find { it.id == filter.selectedSubTypeId }?.name ?: "All",
+            options = listOf<ClothingSubTypeEntity?>(null) + subs,
+            optionLabel = { it?.name ?: "All" },
+            onSelect = { s -> onUpdateFilter { it.copy(selectedSubTypeId = s?.id) } }
+          )
+        }
+      }
+      
+      SimpleDropdown(
+        label = "Material",
+        selectedText = state.materials.find { it.id == filter.selectedMaterialId }?.name ?: "All",
+        options = listOf<MaterialEntity?>(null) + state.materials,
+        optionLabel = { it?.name ?: "All" },
+        onSelect = { m -> onUpdateFilter { it.copy(selectedMaterialId = m?.id) } }
+      )
+      
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(
+          checked = filter.useColorFilter,
+          onCheckedChange = { checked -> onUpdateFilter { it.copy(useColorFilter = checked) } }
+        )
+        Text("Filter by RGB Colour", modifier = Modifier.weight(1f))
+        Box(
+          modifier = Modifier
+            .size(24.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(r.toInt(), g.toInt(), b.toInt()))
+            .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
+        )
+      }
+      
+      if (filter.useColorFilter) {
+        RgbSliderGroup(r, g, b) { nr, ng, nb ->
+          r = nr; g = ng; b = nb
+          onUpdateFilter { it.copy(targetColorRgb = AndroidColor.rgb(nr.toInt(), ng.toInt(), nb.toIn
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun FolderNameDialog(
+  title: String,
+  initialName: String,
+  onDismiss: () -> Unit,
+  onConfirm: (String) -> Unit
+) {
+  var text by remember { mutableStateOf(initialName) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = {
+      OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text("Folder Name") },
+        singleLine = true
+      )
+    },
+    confirmButton = {
+      Button(onClick = { if (text.isNotBlank()) onConfirm(text) }) { Text("Save") }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+  )
+}
+
+@Composable
+fun MoveToFolderDialog(
+  title: String,
+  allFolders: List<FolderEntity>,
+  isAllowed: (Long?) -> Boolean,
+  onDismiss: () -> Unit,
+  onSelect: (Long?) -> Unit
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = {
+      LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+        item {
+          ListItem(
+            headlineContent = { Text("All Wardrobe (Root)") },
+            modifier = Modifier.clickable { onSelect(null) }
+          )
+        }
+        items(allFolders) { folder ->
+          val enabled = isAllowed(folder.id)
+          ListItem(
+            headlineContent = {
+              Text(
+                text = folder.name,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.outline
+              )
+            },
+            supportingContent = if (!enabled) {
+              { Text("Cannot move into itself or sub-folder") }
+            } else null,
+            modifier = Modifier.clickable(enabled = enabled) { onSelect(folder.id) }
+          )
+        }
+      }
+    },
+    confirmButton = {},
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+  )
+}
+
+@Composable
+fun AddEditClothingDialog(
+  existingItem: ClothingItemEntity?,
+  defaultFolderId: Long?,
+  types: List<ClothingTypeEntity>,
+  subTypes: List<ClothingSubTypeEntity>,
+  materials: List<MaterialEntity>,
+  folders: List<FolderEntity>,
+  onDismiss: () -> Unit,
+  onSave: (ClothingItemEntity) -> Unit
+) {
+  val existingSub = subTypes.find { it.id == existingItem?.subtypeId }
+  var name by remember { mutableStateOf(existingItem?.name ?: "") }
+  var selectedTypeId by remember { mutableStateOf(existingSub?.typeId ?: types.firstOrNull()?.id) }
+  val filteredSubTypes = remember(selectedTypeId, subTypes) {
+    subTypes.filter { it.typeId == selectedTypeId }
+  }
+  var selectedSubTypeId by remember(selectedTypeId) {
+    mutableStateOf(
+      if (filteredSubTypes.any { it.id == existingItem?.subtypeId }) existingItem?.subtypeId
+      else filteredSubTypes.firstOrNull()?.id
+    )
+  }
+  var selectedMaterialId by remember { mutableStateOf(existingItem?.materialId ?: materials.firstOrNull()?.id
+  var selectedFolderId by remember { mutableStateOf(existingItem?.folderId ?: defaultFolderId) }
+  
+  val initRgb = existingItem?.colorRgb ?: AndroidColor.rgb(43, 65, 98)
+  var r by remember { mutableFloatStateOf(AndroidColor.red(initRgb).toFloat()) }
+  var g by remember { mutableFloatStateOf(AndroidColor.green(initRgb).toFloat()) }
+  var b by remember { mutableFloatStateOf(AndroidColor.blue(initRgb).toFloat()) }
+  
+  var storeUrl by remember { mutableStateOf(existingItem?.storeUrl ?: "") }
+  var notes by remember { mutableStateOf(existingItem?.notes ?: "") }
+  val wordCount = WardrobeViewModel.countWords(notes)
+  var errorMsg by remember { mutableStateOf<String?>(null) }
+  
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(if (existingItem == null) "Add Clothing" else "Edit Clothing") },
+    text = {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typogr
+
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Clothing Name *") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        
+        SimpleDropdown(
+          label = "Clothing Type *",
+          selectedText = types.find { it.id == selectedTypeId }?.name ?: "Select",
+          options = types,
+          optionLabel = { it.name },
+          onSelect = { selectedTypeId = it.id }
+        )
+        
+        SimpleDropdown(
+          label = "Sub-Type *",
+          selectedText = filteredSubTypes.find { it.id == selectedSubTypeId }?.name ?: "None",
+          options = filteredSubTypes,
+          optionLabel = { it.name },
+          onSelect = { selectedSubTypeId = it.id }
+        )
+        
+        SimpleDropdown(
+          label = "Material *",
+          selectedText = materials.find { it.id == selectedMaterialId }?.name ?: "Select",
+          options = materials,
+          optionLabel = { it.name },
+          onSelect = { selectedMaterialId = it.id }
+        )
+        
+        SimpleDropdown(
+          label = "Folder",
+          selectedText = folders.find { it.id == selectedFolderId }?.name ?: "All Wardrobe (Root)",
+          options = listOf<FolderEntity?>(null) + folders,
+          optionLabel = { it?.name ?: "All Wardrobe (Root)" },
+          onSelect = { selectedFolderId = it?.id }
+        )
+        
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spaced
+          Text("Colour: RGB(${r.toInt()}, ${g.toInt()}, ${b.toInt()})", style = MaterialTheme.typogr
+          Box(
+            modifier = Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(r.toInt(), g.toInt(), b.toInt()))
+            .border(1.dp, Color.Gray, RoundedCornerShape(6.dp))
+          )
+        }
+        RgbSliderGroup(r, g, b) { nr, ng, nb -> r = nr; g = ng; b = nb }
+        
+        OutlinedTextField(
+          value = storeUrl,
+          onValueChange = { storeUrl = it },
+          label = { Text("Online Store URL (optional)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        
+        OutlinedTextField(
+          value = notes,
+          onValueChange = { notes = it },
+          label = { Text("Extra Notes ($wordCount / 100 words)") },
+          isError = wordCount > 100,
+          minLines = 2,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+    },
+    confirmButton = {
+      Button(onClick = {
+        when {
+          name.isBlank() -> errorMsg = "Please enter a clothing name."
+          selectedSubTypeId == null -> errorMsg = "Please select a sub-type."
+          selectedMaterialId == null -> errorMsg = "Please select a material."
+          wordCount > 100 -> errorMsg = "Extra notes cannot exceed 100 words."
+          else -> {
+            onSave(
+              ClothingItemEntity(
+                id = existingItem?.id ?: 0L,
+                name = name.trim(),
+                folderId = selectedFolderId,
+                subtypeId = selectedSubTypeId!!,
+                materialId = selectedMaterialId!!,
+                colorRgb = AndroidColor.rgb(r.toInt(), g.toInt(), b.toInt()),
+                notes = notes.trim(),
+                storeUrl = storeUrl.trim()
+              )
+            )
+          }
+        }
+      }) { Text("Save") }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+  )
+}
+
+@Composable
+fun ManageCategoriesDialog(
+  types: List<ClothingTypeEntity>,
+  subTypes: List<ClothingSubTypeEntity>,
+  materials: List<MaterialEntity>,
+  onAddType: (String) -> Unit,
+  onAddSubType: (Long, String) -> Unit,
+  onAddMaterial: (String, Uri?) -> Unit,
+  onDismiss: () -> Unit
+) {
+  var selectedTab by remember { mutableIntStateOf(0) }
+  var newTypeName by remember { mutableStateOf("") }
+  var newSubTypeName by remember { mutableStateOf("") }
+  var parentTypeId by remember { mutableStateOf(types.firstOrNull()?.id) }
+  var newMaterialName by remember { mutableStateOf("") }
+  var pickedSwatchUri by remember { mutableStateOf<Uri?>(null) }
+  
+  val photoPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri -> pickedSwatchUri = uri }
+  
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Categories & Materials") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TabRow(selectedTabIndex = selectedTab) {
+          Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Types") })
+          Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Sub-Types")
+          Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Materials")
+        }
+        
+        when (selectedTab) {
+          0 -> {
+            LazyColumn(Modifier.height(140.dp)) {
+              items(types) { Text("• ${it.name}", Modifier.padding(4.dp)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.
+              OutlinedTextField(
+                value = newTypeName,
+                onValueChange = { newTypeName = it },
+                label = { Text("New Type") },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+              )
+              Button(onClick = {
+                if (newTypeName.isNotBlank()) {
+                  onAddType(newTypeName)
+                  newTypeName = ""
+                }
+              }) { Text("Add") }
+            }
+          }
+          1 -> {
+            LazyColumn(Modifier.height(120.dp)) {
+              items(subTypes) { s ->
+                val parentName = types.find { it.id == s.typeId }?.name ?: ""
+                Text("• ${s.name} ($parentName)", Modifier.padding(4.dp))
+              }
+            }
+            SimpleDropdown(
+              label = "Parent Type",
+              selectedText = types.find { it.id == parentTypeId }?.name ?: "Select",
+              options = types,
+              optionLabel = { it.name },
+              onSelect = { parentTypeId = it.id }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.
+              OutlinedTextField(
+                value = newSubTypeName,
+                onValueChange = { newSubTypeName = it },
+                label = { Text("New Sub-Type") },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+              )
+              Button(onClick = {
+                if (newSubTypeName.isNotBlank() && parentTypeId != null) {
+                  onAddSubType(parentTypeId!!, newSubTypeName)
+                  newSubTypeName = ""
+                }
+              }) { Text("Add") }
+            }
+          }
+          2 -> {
+            LazyColumn(Modifier.height(120.dp)) {
+              items(materials) { mat ->
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.padding(4.dp)
+                ) {
+                  if (!mat.swatchImagePath.isNullOrBlank()) {
+                    AsyncImage(
+                      model = File(mat.swatchImagePath),
+                      contentDescription = mat.name,
+                      contentScale = ContentScale.Crop,
+                      modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                  }
+                  Text(mat.name)
+                }
+              }
+            }
+            OutlinedTextField(
+              value = newMaterialName,
+              onValueChange = { newMaterialName = it },
+              label = { Text("Material Name") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedButton(
+                onClick = {
+                  photoPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOn
+                  )
+                },
+                modifier = Modifier.weight(1f)
+              ) {
+                Text(if (pickedSwatchUri == null) "Pick Swatch JPEG" else "Swatch Ready ✓")
+              }
+              Button(onClick = {
+                if (newMaterialName.isNotBlank()) {
+                  onAddMaterial(newMaterialName, pickedSwatchUri)
+                  newMaterialName = ""
+                  pickedSwatchUri = null
+                }
+              }) { Text("Add") }
+            }
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+  )
+}
+
+@Composable
+private fun RgbSliderGroup(
+  r: Float,
+  g: Float,
+  b: Float,
+  onChange: (Float, Float, Float) -> Unit
+) {
+  Column {
+    Text("R: ${r.toInt()}", style = MaterialTheme.typography.labelSmall)
+    Slider(value = r, onValueChange = { onChange(it, g, b) }, valueRange = 0f..255f)
+    Text("G: ${g.toInt()}", style = MaterialTheme.typography.labelSmall)
+    Slider(value = g, onValueChange = { onChange(r, it, b) }, valueRange = 0f..255f)
+    Text("B: ${b.toInt()}", style = MaterialTheme.typography.labelSmall)
+    Slider(value = b, onValueChange = { onChange(r, g, it) }, valueRange = 0f..255f)
+  }
+}
+
+@Composable
+private fun <T> SimpleDropdown(
+  label: String,
+  selectedText: String,
+  options: List<T>,
+  optionLabel: (T) -> String,
+  onSelect: (T) -> Unit
+) {
+  var expanded by remember { mutableStateOf(false) }
+  Box(modifier = Modifier.fillMaxWidth()) {
+    OutlinedTextField(
+      value = selectedText,
+      onValueChange = {},
+      readOnly = true,
+      label = { Text(label) },
+      modifier = Modifier
+        .fillMaxWidth()
+        .clickable { expanded = true },
+      enabled = false,
+      colors = OutlinedTextFieldDefaults.colors(
+        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+        disabledBorderColor = MaterialTheme.colorScheme.outline,
+        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+      )
+    )
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+      options.forEach { option ->
+        DropdownMenuItem(
+          text = { Text(optionLabel(option)) },
+          onClick = {
+            expanded = false
+            onSelect(option)
+          }
+        )
+      }
+    }
+  }
+}
