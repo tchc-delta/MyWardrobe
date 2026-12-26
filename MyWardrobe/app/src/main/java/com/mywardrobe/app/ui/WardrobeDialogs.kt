@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -351,7 +353,9 @@ fun ManageCategoriesDialog(
   var selectedTab by remember { mutableIntStateOf(0) }
   var newTypeName by remember { mutableStateOf("") }
   var newSubTypeName by remember { mutableStateOf("") }
-  var parentTypeId by remember { mutableStateOf(types.firstOrNull()?.id) }
+  var parentTypeId by remember(types) {
+    mutableStateOf(types.firstOrNull()?.id)
+  }
   var newMaterialName by remember { mutableStateOf("") }
   var pickedSwatchUri by remember { mutableStateOf<Uri?>(null) }
   
@@ -515,6 +519,9 @@ private fun <T> SimpleDropdown(
       onValueChange = {},
       readOnly = true,
       label = { Text(label) },
+      trailingIcon = {
+        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+      },
       modifier = Modifier
         .fillMaxWidth()
         .clickable { expanded = true },
@@ -523,6 +530,7 @@ private fun <T> SimpleDropdown(
         disabledTextColor = MaterialTheme.colorScheme.onSurface,
         disabledBorderColor = MaterialTheme.colorScheme.outline,
         disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+        disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
       )
     )
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
