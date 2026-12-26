@@ -393,7 +393,7 @@ private fun ClothingItemCard(
       )
       Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(categoryLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorSche
+        Text(categoryLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -441,7 +441,7 @@ private fun ClothingItemCard(
         }
         
         if (folderLabel != null) {
-          Text("Folder: $folderLabel", style = MaterialTheme.typography.labelSmall, color = Material)
+          Text("Folder: $folderLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -19,7 +19,7 @@ object ImageStorageHelper {
   suspend fun saveCompressedSwatchJpeg(context: Context, sourceUri: Uri): String? =
     withContext(Dispatchers.IO) {
       try {
-        val inputStream = context.contentResolver.openInputStream(sourceUri) ?: return@withContext nul
+        val inputStream = context.contentResolver.openInputStream(sourceUri) ?: return@withContext null
         val original = inputStream.use { BitmapFactory.decodeStream(it) } ?: return@withContext null
         
         val minDim = minOf(original.width, original.height)
