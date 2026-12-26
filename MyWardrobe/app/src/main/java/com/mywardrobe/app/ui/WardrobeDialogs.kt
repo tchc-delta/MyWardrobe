@@ -529,7 +529,7 @@ private fun <T> SimpleDropdown(
       colors = OutlinedTextFieldDefaults.colors(
         disabledTextColor = MaterialTheme.colorScheme.onSurface,
         disabledBorderColor = MaterialTheme.colorScheme.outline,
-        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
         disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
       )
     )
