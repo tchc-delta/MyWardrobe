@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -128,10 +129,17 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
       }
       
       if (showFilterSheet) {
-        FilterSortPanel(
-          state = state,
-          onUpdateFilter = viewModel::updateFilter
-        )
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+            .verticalScroll(rememberScrollState())
+        ) {
+          FilterSortPanel(
+            state = state,
+            onUpdateFilter = viewModel::updateFilter
+          )
+        }
       }
       
       LazyColumn(
