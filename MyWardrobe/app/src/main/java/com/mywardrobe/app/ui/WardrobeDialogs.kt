@@ -40,9 +40,9 @@ fun FilterSortPanel(
   onUpdateFilter: ((FilterState) -> FilterState) -> Unit
 ) {
   val filter = state.filter
-  var r by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.red(filter.targetColorRgb).toF
-  var g by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.green(filter.targetColorRgb).t
-  var b by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.blue(filter.targetColorRgb).to
+  var r by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.red(filter.targetColorRgb).toFloat()) }
+  var g by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.green(filter.targetColorRgb).toFloat()) }
+  var b by remember(filter.targetColorRgb) { mutableFloatStateOf(AndroidColor.blue(filter.targetColorRgb).toFloat()) }
   
   Card(
     modifier = Modifier
@@ -66,11 +66,13 @@ fun FilterSortPanel(
             selectedText = state.types.find { it.id == filter.selectedTypeId }?.name ?: "All",
             options = listOf<ClothingTypeEntity?>(null) + state.types,
             optionLabel = { it?.name ?: "All" },
-            onSelect = { t -> onUpdateFilter { it.copy(selectedTypeId = t?.id, selectedSubTypeId =
+            onSelect = { t -> onUpdateFilter { it.copy(selectedTypeId = t?.id, selectedSubTypeId = null) } }
           )
         }
         Box(Modifier.weight(1f)) {
-          val subs = filter.selectedTypeId?.let { tid -> state.subTypes.filter { it.typeId == tid }
+          val subs = filter.selectedTypeId?.let { tid ->
+            state.subTypes.filter { it.typeId == tid }
+          } ?: emptyList()
           SimpleDropdown(
             label = "Sub-Type",
             selectedText = subs.find { it.id == filter.selectedSubTypeId }?.name ?: "All",
@@ -107,7 +109,7 @@ fun FilterSortPanel(
       if (filter.useColorFilter) {
         RgbSliderGroup(r, g, b) { nr, ng, nb ->
           r = nr; g = ng; b = nb
-          onUpdateFilter { it.copy(targetColorRgb = AndroidColor.rgb(nr.toInt(), ng.toInt(), nb.toIn
+          onUpdateFilter { it.copy(targetColorRgb = AndroidColor.rgb(nr.toInt(), ng.toInt(), nb.toInt())) }
         }
       }
     }
@@ -205,7 +207,9 @@ fun AddEditClothingDialog(
       else filteredSubTypes.firstOrNull()?.id
     )
   }
-  var selectedMaterialId by remember { mutableStateOf(existingItem?.materialId ?: materials.firstOrNull()?.id
+  var selectedMaterialId by remember {
+    mutableStateOf(existingItem?.materialId ?: materials.firstOrNull()?.id)
+  }
   var selectedFolderId by remember { mutableStateOf(existingItem?.folderId ?: defaultFolderId) }
   
   val initRgb = existingItem?.colorRgb ?: AndroidColor.rgb(43, 65, 98)
@@ -226,7 +230,9 @@ fun AddEditClothingDialog(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typogr
+        errorMsg?.let {
+          Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
 
         OutlinedTextField(
           value = name,
@@ -268,8 +274,14 @@ fun AddEditClothingDialog(
           onSelect = { selectedFolderId = it?.id }
         )
         
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spaced
-          Text("Colour: RGB(${r.toInt()}, ${g.toInt()}, ${b.toInt()})", style = MaterialTheme.typogr
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Text(
+            "Colour: RGB(${r.toInt()}, ${g.toInt()}, ${b.toInt()})",
+            style = MaterialTheme.typography.bodyMedium
+          )
           Box(
             modifier = Modifier
             .size(28.dp)
@@ -354,8 +366,8 @@ fun ManageCategoriesDialog(
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TabRow(selectedTabIndex = selectedTab) {
           Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Types") })
-          Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Sub-Types")
-          Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Materials")
+          Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Sub-Types") })
+          Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Materials") })
         }
         
         when (selectedTab) {
@@ -363,7 +375,10 @@ fun ManageCategoriesDialog(
             LazyColumn(Modifier.height(140.dp)) {
               items(types) { Text("• ${it.name}", Modifier.padding(4.dp)) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
               OutlinedTextField(
                 value = newTypeName,
                 onValueChange = { newTypeName = it },
@@ -393,7 +408,10 @@ fun ManageCategoriesDialog(
               optionLabel = { it.name },
               onSelect = { parentTypeId = it.id }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
               OutlinedTextField(
                 value = newSubTypeName,
                 onValueChange = { newSubTypeName = it },
@@ -442,7 +460,7 @@ fun ManageCategoriesDialog(
               OutlinedButton(
                 onClick = {
                   photoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOn
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                   )
                 },
                 modifier = Modifier.weight(1f)
