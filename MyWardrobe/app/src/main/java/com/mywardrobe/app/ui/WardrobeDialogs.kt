@@ -72,7 +72,7 @@ fun FilterSortPanel(
         Box(Modifier.weight(1f)) {
           val subs = filter.selectedTypeId?.let { tid ->
             state.subTypes.filter { it.typeId == tid }
-          } ?: emptyList()
+          } ?: state.subTypes
           SimpleDropdown(
             label = "Sub-Type",
             selectedText = subs.find { it.id == filter.selectedSubTypeId }?.name ?: "All",
