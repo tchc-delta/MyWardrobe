@@ -73,4 +73,23 @@ interface WardrobeDao {
   
   @Delete
   suspend fun deleteItem(item: ClothingItemEntity)
+
+  @Update
+  suspend fun updateType(type: ClothingTypeEntity)
+
+  @Delete
+  suspend fun deleteType(type: ClothingTypeEntity)
+
+  @Update
+  suspend fun updateSubType(subType: ClothingSubTypeEntity)
+
+  @Delete
+  suspend fun deleteSubType(subType: ClothingSubTypeEntity)
+
+  @Update
+  suspend fun updateMaterial(material: MaterialEntity)
+
+  @Delete
+  suspend fun deleteMaterial(material: MaterialEntity)
+
 }

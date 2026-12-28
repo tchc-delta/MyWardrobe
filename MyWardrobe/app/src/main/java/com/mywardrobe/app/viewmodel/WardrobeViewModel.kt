@@ -43,6 +43,7 @@ data class FilterState(
 
 data class WardrobeUiState(
   val allFolders: List<FolderEntity> = emptyList(),
+  val allItems: List<ClothingItemEntity> = emptyList(),
   val visibleFolders: List<FolderEntity> = emptyList(),
   val breadcrumbs: List<FolderEntity> = emptyList(),
   val visibleItems: List<ClothingItemEntity> = emptyList(),
@@ -51,6 +52,7 @@ data class WardrobeUiState(
   val materials: List<MaterialEntity> = emptyList(),
   val filter: FilterState = FilterState()
 )
+
 
 class WardrobeViewModel(application: Application) : AndroidViewModel(application) {
   
@@ -138,15 +140,17 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
     }
     
     WardrobeUiState(
-      allFolders = allFolders,
-      visibleFolders = visibleFolders,
-      breadcrumbs = breadcrumbs,
-      visibleItems = filteredItems,
-      types = types,
-      subTypes = subTypes,
-      materials = materials,
-      filter = filter
+        allFolders = allFolders,
+        allItems = allItems,
+        visibleFolders = visibleFolders,
+        breadcrumbs = breadcrumbs,
+        visibleItems = filteredItems,
+        types = types,
+        subTypes = subTypes,
+        materials = materials,
+        filter = filter
     )
+
   }.stateIn(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(5_000),
@@ -247,6 +251,83 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       }
       repository.addMaterial(name, savedPath)
     }
+  }
+
+  fun canMoveSelectedFoldersTo(folderIds: Set<Long>, targetParentId: Long?): Boolean {
+      return folderIds.all { id -> canMoveFolderTo(id, targetParentId) }
+  }
+
+  fun moveSelectedElements(
+      folderIds: Set<Long>,
+      itemIds: Set<Long>,
+      targetFolderId: Long?
+  ) {
+      viewModelScope.launch {
+          val currentFolders = uiState.value.allFolders
+          val currentItems = uiState.value.allItems
+
+          currentFolders.filter { it.id in folderIds }.forEach { folder ->
+              if (canMoveFolderTo(folder.id, targetFolderId)) {
+                  repository.updateFolder(folder.copy(parentId = targetFolderId))
+              }
+          }
+          currentItems.filter { it.id in itemIds }.forEach { item ->
+              repository.saveItem(item.copy(folderId = targetFolderId))
+          }
+      }
+  }
+
+  fun deleteSelectedElements(folderIds: Set<Long>, itemIds: Set<Long>) {
+      viewModelScope.launch {
+          val currentFolders = uiState.value.allFolders
+          val currentItems = uiState.value.allItems
+
+          currentItems.filter { it.id in itemIds }.forEach { item ->
+              repository.deleteItem(item)
+          }
+          currentFolders.filter { it.id in folderIds }.forEach { folder ->
+              if (filterFlow.value.currentFolderId == folder.id) {
+                  filterFlow.value = filterFlow.value.copy(currentFolderId = folder.parentId)
+              }
+              repository.deleteFolderSafely(folder)
+          }
+      }
+  }
+
+  fun updateType(type: ClothingTypeEntity, newName: String) {
+      if (newName.isBlank()) return
+      viewModelScope.launch { repository.updateType(type.copy(name = newName.trim())) }
+  }
+
+  fun deleteType(type: ClothingTypeEntity, onError: (String) -> Unit) {
+      viewModelScope.launch {
+          runCatching { repository.deleteType(type) }
+              .onFailure { onError("Cannot delete \"${type.name}\" while clothing items use its sub-types.") }
+      }
+  }
+
+  fun updateSubType(subType: ClothingSubTypeEntity, newName: String) {
+      if (newName.isBlank()) return
+      viewModelScope.launch { repository.updateSubType(subType.copy(name = newName.trim())) }
+  }
+
+  fun deleteSubType(subType: ClothingSubTypeEntity, onError: (String) -> Unit) {
+      viewModelScope.launch {
+          runCatching { repository.deleteSubType(subType) }
+              .onFailure { onError("Cannot delete \"${subType.name}\" while clothing items use it.") }
+      }
+  }
+
+  fun updateMaterial(material: MaterialEntity, newName: String) {
+      if (newName.isBlank()) return
+      viewModelScope.launch { repository.updateMaterial(material.copy(name = newName.trim())) }
+  }
+
+  fun deleteMaterial(material: MaterialEntity, onError: (String) -> Unit) {
+      viewModelScope.launch {
+          runCatching { repository.deleteMaterial(material) }
+              .onFailure { onError("Cannot delete \"${material.name}\" while clothing items use it.") }
+      }
   }
   
   // --- Helpers ---

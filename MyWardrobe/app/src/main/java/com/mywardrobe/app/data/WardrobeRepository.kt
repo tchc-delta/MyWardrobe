@@ -58,4 +58,17 @@ class WardrobeRepository(private val dao: WardrobeDao) {
   }
   
   suspend fun deleteItem(item: ClothingItemEntity) = dao.deleteItem(item)
+
+  suspend fun updateType(type: ClothingTypeEntity) = dao.updateType(type)
+
+  suspend fun deleteType(type: ClothingTypeEntity) = dao.deleteType(type)
+
+  suspend fun updateSubType(subType: ClothingSubTypeEntity) = dao.updateSubType(subType)
+
+  suspend fun deleteSubType(subType: ClothingSubTypeEntity) = dao.deleteSubType(subType)
+
+  suspend fun updateMaterial(material: MaterialEntity) = dao.updateMaterial(material)
+
+  suspend fun deleteMaterial(material: MaterialEntity) = dao.deleteMaterial(material)
+
 }

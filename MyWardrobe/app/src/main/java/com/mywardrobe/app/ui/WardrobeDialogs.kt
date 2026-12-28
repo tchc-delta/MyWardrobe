@@ -24,6 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.mywardrobe.app.R
 import coil.compose.AsyncImage
 import com.mywardrobe.app.data.ClothingItemEntity
 import com.mywardrobe.app.data.ClothingSubTypeEntity
@@ -93,6 +98,8 @@ fun FilterSortPanel(
         onSelect = { m -> onUpdateFilter { it.copy(selectedMaterialId = m?.id) } }
       )
       
+      var showHsvPicker by remember { mutableStateOf(false) }
+
       Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(
           checked = filter.useColorFilter,
@@ -101,12 +108,28 @@ fun FilterSortPanel(
         Text("Filter by RGB Colour", modifier = Modifier.weight(1f))
         Box(
           modifier = Modifier
-            .size(24.dp)
+            .size(28.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(Color(r.toInt(), g.toInt(), b.toInt()))
             .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
+            .clickable { showHsvPicker = true }
         )
       }
+
+      if (showHsvPicker) {
+        HsvColorPickerDialog(
+          initialColorRgb = AndroidColor.rgb(r.toInt(), g.toInt(), b.toInt()),
+          onDismiss = { showHsvPicker = false },
+          onSelect = { pickedRgb ->
+            r = AndroidColor.red(pickedRgb).toFloat()
+            g = AndroidColor.green(pickedRgb).toFloat()
+            b = AndroidColor.blue(pickedRgb).toFloat()
+            onUpdateFilter { it.copy(targetColorRgb = pickedRgb, useColorFilter = true) }
+            showHsvPicker = false
+          }
+        )
+      }
+
       
       if (filter.useColorFilter) {
         RgbSliderGroup(r, g, b) { nr, ng, nb ->
@@ -144,28 +167,80 @@ fun FolderNameDialog(
   )
 }
 
+// REPLACE MoveToFolderDialog IN: app/src/main/java/com/mywardrobe/app/ui/WardrobeDialogs.kt
 @Composable
 fun MoveToFolderDialog(
   title: String,
   allFolders: List<FolderEntity>,
+  allItems: List<ClothingItemEntity>,
   isAllowed: (Long?) -> Boolean,
   onDismiss: () -> Unit,
   onSelect: (Long?) -> Unit
 ) {
+  val folderMap = remember(allFolders) { allFolders.associateBy { it.id } }
+  var browsingFolderId by remember { mutableStateOf<Long?>(null) }
+  val historyStack = remember { mutableStateListOf<Long?>() }
+
+  val currentFolderLabel = remember(browsingFolderId, folderMap) {
+    if (browsingFolderId == null) {
+      "root"
+    } else {
+      val parts = mutableListOf<String>()
+      var curr = browsingFolderId
+      val guard = mutableSetOf<Long>()
+      while (curr != null && guard.add(curr)) {
+        val f = folderMap[curr] ?: break
+        parts.add(0, f.name)
+        curr = f.parentId
+      }
+      "root / ${parts.joinToString(" / ")}"
+    }
+  }
+
+  val childFolders = remember(allFolders, browsingFolderId) {
+    allFolders.filter { it.parentId == browsingFolderId }
+  }
+  val childItems = remember(allItems, browsingFolderId) {
+    allItems.filter { it.folderId == browsingFolderId }
+  }
+
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(title) },
+    title = {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title)
+        Text(
+          text = "Current folder: $currentFolderLabel",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+      }
+    },
     text = {
       LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-        item {
-          ListItem(
-            headlineContent = { Text("All Wardrobe (Root)") },
-            modifier = Modifier.clickable { onSelect(null) }
-          )
+        if (childFolders.isEmpty() && childItems.isEmpty()) {
+          item {
+            Text(
+              "This folder is empty.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(12.dp)
+            )
+          }
         }
-        items(allFolders) { folder ->
+
+        items(childFolders, key = { "mv_folder_${it.id}" }) { folder ->
           val enabled = isAllowed(folder.id)
           ListItem(
+            leadingContent = {
+              Icon(
+                painter = painterResource(id = R.drawable.folder),
+                contentDescription = "Folder",
+                modifier = Modifier.size(22.dp),
+                tint = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.outline
+              )
+            },
             headlineContent = {
               Text(
                 text = folder.name,
@@ -176,15 +251,69 @@ fun MoveToFolderDialog(
             supportingContent = if (!enabled) {
               { Text("Cannot move into itself or sub-folder") }
             } else null,
-            modifier = Modifier.clickable(enabled = enabled) { onSelect(folder.id) }
+            modifier = Modifier.clickable(enabled = enabled) {
+              historyStack.add(browsingFolderId)
+              browsingFolderId = folder.id
+            }
+          )
+        }
+
+        items(childItems, key = { "mv_item_${it.id}" }) { item ->
+          ListItem(
+            leadingContent = {
+              Icon(
+                painter = painterResource(id = R.drawable.clothing),
+                contentDescription = "Clothing",
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            },
+            headlineContent = {
+              Text(
+                text = item.name,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
           )
         }
       }
     },
-    confirmButton = {},
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    confirmButton = {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+      ) {
+        OutlinedButton(
+          onClick = {
+            browsingFolderId = if (historyStack.isNotEmpty()) {
+              historyStack.removeAt(historyStack.lastIndex)
+            } else {
+              folderMap[browsingFolderId]?.parentId
+            }
+          },
+          enabled = browsingFolderId != null,
+          modifier = Modifier.weight(1f)
+        ) {
+          Text("Back", maxLines = 1)
+        }
+        Button(
+          onClick = { onSelect(browsingFolderId) },
+          enabled = isAllowed(browsingFolderId),
+          modifier = Modifier.weight(1f)
+        ) {
+          Text("Select", maxLines = 1)
+        }
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f)
+        ) {
+          Text("Cancel", maxLines = 1)
+        }
+      }
+    }
   )
 }
+
 
 @Composable
 fun AddEditClothingDialog(
@@ -275,23 +404,34 @@ fun AddEditClothingDialog(
           optionLabel = { it?.name ?: "All Wardrobe (Root)" },
           onSelect = { selectedFolderId = it?.id }
         )
-        
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Text(
-            "Colour: RGB(${r.toInt()}, ${g.toInt()}, ${b.toInt()})",
-            style = MaterialTheme.typography.bodyMedium
-          )
+
+        var showHsvPicker by remember { mutableStateOf(false) }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Colour: RGB(${r.toInt()}, ${g.toInt()}, ${b.toInt()})", style = MaterialTheme.typography.labelMedium)
           Box(
             modifier = Modifier
-            .size(28.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(r.toInt(), g.toInt(), b.toInt()))
-            .border(1.dp, Color.Gray, RoundedCornerShape(6.dp))
+              .size(32.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(Color(r.toInt(), g.toInt(), b.toInt()))
+              .border(1.dp, Color.Gray, RoundedCornerShape(6.dp))
+              .clickable { showHsvPicker = true }
           )
         }
+
+        if (showHsvPicker) {
+          HsvColorPickerDialog(
+            initialColorRgb = AndroidColor.rgb(r.toInt(), g.toInt(), b.toInt()),
+            onDismiss = { showHsvPicker = false },
+            onSelect = { pickedRgb ->
+              r = AndroidColor.red(pickedRgb).toFloat()
+              g = AndroidColor.green(pickedRgb).toFloat()
+              b = AndroidColor.blue(pickedRgb).toFloat()
+              showHsvPicker = false
+            }
+          )
+        }
+
         RgbSliderGroup(r, g, b) { nr, ng, nb -> r = nr; g = ng; b = nb }
         
         OutlinedTextField(
@@ -545,4 +685,23 @@ private fun <T> SimpleDropdown(
       }
     }
   }
+}
+
+@Composable
+fun ConfirmActionDialog(
+    message: String,
+    onAccept: () -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Confirm Action") },
+        text = { Text(message) },
+        confirmButton = {
+            Button(onClick = onAccept) { Text("Accept") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text("Cancel") }
+        }
+    )
 }
