@@ -480,50 +480,94 @@ fun AddEditClothingDialog(
   )
 }
 
+// FILE: app/src/main/java/com/mywardrobe/app/ui/WardrobeDialogs.kt (Replace ManageCategoriesDialog)
 @Composable
 fun ManageCategoriesDialog(
-  types: List<ClothingTypeEntity>,
-  subTypes: List<ClothingSubTypeEntity>,
-  materials: List<MaterialEntity>,
-  onAddType: (String) -> Unit,
-  onUpdateType: (ClothingTypeEntity, String) -> Unit,
-  onDeleteType: (ClothingTypeEntity, (String) -> Unit) -> Unit,
-  onAddSubType: (Long, String) -> Unit,
-  onUpdateSubType: (ClothingSubTypeEntity, String) -> Unit,
-  onDeleteSubType: (ClothingSubTypeEntity, (String) -> Unit) -> Unit,
-  onAddMaterial: (String, Uri?) -> Unit,
-  onUpdateMaterial: (MaterialEntity, String) -> Unit,
-  onDeleteMaterial: (MaterialEntity, (String) -> Unit) -> Unit,
-  onDismiss: () -> Unit
+    types: List<ClothingTypeEntity>,
+    subTypes: List<ClothingSubTypeEntity>,
+    materials: List<MaterialEntity>,
+    onAddType: (String) -> Unit,
+    onUpdateType: (ClothingTypeEntity, String) -> Unit,
+    onDeleteType: (ClothingTypeEntity, (String) -> Unit) -> Unit,
+    onAddSubType: (Long, String) -> Unit,
+    onUpdateSubType: (ClothingSubTypeEntity, String) -> Unit,
+    onDeleteSubType: (ClothingSubTypeEntity, (String) -> Unit) -> Unit,
+    onAddMaterial: (String, Uri?) -> Unit,
+    onUpdateMaterial: (MaterialEntity, String) -> Unit,
+    onDeleteMaterial: (MaterialEntity, (String) -> Unit) -> Unit,
+    onDismiss: () -> Unit
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }
   var newTypeName by remember { mutableStateOf("") }
   var newSubTypeName by remember { mutableStateOf("") }
-  var parentTypeId by remember(types) {
-    mutableStateOf(types.firstOrNull()?.id)
-  }
+  var parentTypeId by remember(types) { mutableStateOf(types.firstOrNull()?.id) }
   var newMaterialName by remember { mutableStateOf("") }
   var pickedSwatchUri by remember { mutableStateOf<Uri?>(null) }
-  
+  var errorMsg by remember { mutableStateOf<String?>(null) }
+
+  var editPrompt by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
+  var deletePrompt by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+  val typeMap = remember(types) { types.associateBy { it.id } }
+  val sortedSubTypes = remember(subTypes, typeMap) {
+    subTypes.sortedWith(
+      compareBy(
+        { typeMap[it.typeId]?.name.orEmpty().lowercase() },
+        { it.name.lowercase() }
+      )
+    )
+  }
+
   val photoPicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
   ) { uri -> pickedSwatchUri = uri }
-  
+
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("Categories & Materials") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TabRow(selectedTabIndex = selectedTab) {
-          Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Types") })
-          Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Sub-Types") })
-          Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Materials") })
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        errorMsg?.let {
+          Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
-        
+
+        TabRow(selectedTabIndex = selectedTab) {
+          listOf("Types", "Sub-Types", "Materials").forEachIndexed { idx, label ->
+            Tab(
+              selected = selectedTab == idx,
+              onClick = { selectedTab = idx; errorMsg = null },
+              text = {
+                Text(
+                  text = label,
+                  fontSize = 11.sp,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            )
+          }
+        }
+
         when (selectedTab) {
           0 -> {
-            LazyColumn(Modifier.height(140.dp)) {
-              items(types) { Text("• ${it.name}", Modifier.padding(4.dp)) }
+            LazyColumn(Modifier.height(170.dp)) {
+              items(types, key = { "t_${it.id}" }) { type ->
+                CategoryActionRow(
+                  label = type.name,
+                  swatchPath = null,
+                  onEdit = {
+                    editPrompt = type.name to { updated ->
+                      onUpdateType(type, updated)
+                    }
+                  },
+                  onDelete = {
+                    deletePrompt = "Type ${type.name} will be deleted" to {
+                      onDeleteType(type) { err -> errorMsg = err }
+                    }
+                  }
+                )
+              }
             }
             Row(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -532,7 +576,7 @@ fun ManageCategoriesDialog(
               OutlinedTextField(
                 value = newTypeName,
                 onValueChange = { newTypeName = it },
-                label = { Text("New Type") },
+                label = { Text("New Type", fontSize = 12.sp) },
                 modifier = Modifier.weight(1f),
                 singleLine = true
               )
@@ -541,14 +585,28 @@ fun ManageCategoriesDialog(
                   onAddType(newTypeName)
                   newTypeName = ""
                 }
-              }) { Text("Add") }
+              }) { Text("Add", fontSize = 12.sp) }
             }
           }
+
           1 -> {
-            LazyColumn(Modifier.height(120.dp)) {
-              items(subTypes) { s ->
-                val parentName = types.find { it.id == s.typeId }?.name ?: ""
-                Text("• ${s.name} ($parentName)", Modifier.padding(4.dp))
+            LazyColumn(Modifier.height(150.dp)) {
+              items(sortedSubTypes, key = { "st_${it.id}" }) { s ->
+                val parentName = typeMap[s.typeId]?.name ?: ""
+                CategoryActionRow(
+                  label = "$parentName › ${s.name}",
+                  swatchPath = null,
+                  onEdit = {
+                    editPrompt = s.name to { updated ->
+                      onUpdateSubType(s, updated)
+                    }
+                  },
+                  onDelete = {
+                    deletePrompt = "Sub-Type ${s.name} will be deleted" to {
+                      onDeleteSubType(s) { err -> errorMsg = err }
+                    }
+                  }
+                )
               }
             }
             SimpleDropdown(
@@ -565,7 +623,7 @@ fun ManageCategoriesDialog(
               OutlinedTextField(
                 value = newSubTypeName,
                 onValueChange = { newSubTypeName = it },
-                label = { Text("New Sub-Type") },
+                label = { Text("New Sub-Type", fontSize = 12.sp) },
                 modifier = Modifier.weight(1f),
                 singleLine = true
               )
@@ -574,35 +632,33 @@ fun ManageCategoriesDialog(
                   onAddSubType(parentTypeId!!, newSubTypeName)
                   newSubTypeName = ""
                 }
-              }) { Text("Add") }
+              }) { Text("Add", fontSize = 12.sp) }
             }
           }
+
           2 -> {
-            LazyColumn(Modifier.height(120.dp)) {
-              items(materials) { mat ->
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.padding(4.dp)
-                ) {
-                  if (!mat.swatchImagePath.isNullOrBlank()) {
-                    AsyncImage(
-                      model = File(mat.swatchImagePath),
-                      contentDescription = mat.name,
-                      contentScale = ContentScale.Crop,
-                      modifier = Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                    )
-                    Spacer(Modifier.width(8.dp))
+            LazyColumn(Modifier.height(150.dp)) {
+              items(materials, key = { "m_${it.id}" }) { mat ->
+                CategoryActionRow(
+                  label = mat.name,
+                  swatchPath = mat.swatchImagePath,
+                  onEdit = {
+                    editPrompt = mat.name to { updated ->
+                      onUpdateMaterial(mat, updated)
+                    }
+                  },
+                  onDelete = {
+                    deletePrompt = "Material ${mat.name} will be deleted" to {
+                      onDeleteMaterial(mat) { err -> errorMsg = err }
+                    }
                   }
-                  Text(mat.name)
-                }
+                )
               }
             }
             OutlinedTextField(
               value = newMaterialName,
               onValueChange = { newMaterialName = it },
-              label = { Text("Material Name") },
+              label = { Text("Material Name", fontSize = 12.sp) },
               singleLine = true,
               modifier = Modifier.fillMaxWidth()
             )
@@ -615,7 +671,10 @@ fun ManageCategoriesDialog(
                 },
                 modifier = Modifier.weight(1f)
               ) {
-                Text(if (pickedSwatchUri == null) "Pick Swatch JPEG" else "Swatch Ready ✓")
+                Text(
+                  if (pickedSwatchUri == null) "Pick Swatch" else "Swatch ✓",
+                  fontSize = 12.sp
+                )
               }
               Button(onClick = {
                 if (newMaterialName.isNotBlank()) {
@@ -623,7 +682,7 @@ fun ManageCategoriesDialog(
                   newMaterialName = ""
                   pickedSwatchUri = null
                 }
-              }) { Text("Add") }
+              }) { Text("Add", fontSize = 12.sp) }
             }
           }
         }
@@ -631,6 +690,77 @@ fun ManageCategoriesDialog(
     },
     confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
   )
+
+  editPrompt?.let { (currentName, onSaveEdit) ->
+    FolderNameDialog(
+      title = "Edit Name",
+      initialName = currentName,
+      onDismiss = { editPrompt = null },
+      onConfirm = { newName ->
+        onSaveEdit(newName)
+        editPrompt = null
+      }
+    )
+  }
+
+  deletePrompt?.let { (msg, onConfirmDelete) ->
+    ConfirmActionDialog(
+      message = msg,
+      onAccept = {
+        onConfirmDelete()
+        deletePrompt = null
+      },
+      onCancel = { deletePrompt = null }
+    )
+  }
+}
+
+@Composable
+private fun CategoryActionRow(
+  label: String,
+  swatchPath: String?,
+  onEdit: () -> Unit,
+  onDelete: () -> Unit
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(vertical = 2.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    if (!swatchPath.isNullOrBlank()) {
+      AsyncImage(
+        model = File(swatchPath),
+        contentDescription = label,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+          .size(20.dp)
+          .clip(RoundedCornerShape(4.dp))
+      )
+      Spacer(Modifier.width(6.dp))
+    }
+    Text(
+      text = label,
+      fontSize = 12.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f)
+    )
+    TextButton(
+      onClick = onEdit,
+      modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+      Text("Edit", fontSize = 11.sp, maxLines = 1)
+    }
+    TextButton(
+      onClick = onDelete,
+      modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+      contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+      Text("Delete", fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.error)
+    }
+  }
 }
 
 @Composable

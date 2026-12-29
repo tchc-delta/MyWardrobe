@@ -138,11 +138,16 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
             }
           },
           floatingActionButton = {
-            ExtendedFloatingActionButton(
-                    onClick = { showAddItemDialog = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Add Clothing") }
-            )
+            if (!isSelectionMode) {
+              ExtendedFloatingActionButton(
+                onClick = {
+                  itemToEdit = null
+                  showAddItemDialog = true
+                },
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("Add Clothing") }
+              )
+            }
           }
   ) { padding ->
     Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
@@ -311,7 +316,6 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
     )
   }
 
-// UPDATE DIALOG CALLS IN WardrobeScreen: app/src/main/java/com/mywardrobe/app/ui/WardrobeScreen.kt
   folderToMove?.let { folder ->
     MoveToFolderDialog(
       title = "Move Folder \"${folder.name}\"",
@@ -379,6 +383,26 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
         batchConfirmPrompt = null
       },
       onCancel = { batchConfirmPrompt = null }
+    )
+  }
+
+  if (showAddItemDialog || itemToEdit != null) {
+    AddEditClothingDialog(
+      existingItem = itemToEdit,
+      currentFolderId = state.filter.currentFolderId,
+      folders = state.allFolders,
+      types = state.types,
+      subTypes = state.subTypes,
+      materials = state.materials,
+      onDismiss = {
+        showAddItemDialog = false
+        itemToEdit = null
+      },
+      onSave = { item ->
+        viewModel.saveClothingItem(item)
+        showAddItemDialog = false
+        itemToEdit = null
+      }
     )
   }
 
