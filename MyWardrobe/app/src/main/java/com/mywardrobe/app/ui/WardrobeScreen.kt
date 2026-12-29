@@ -389,7 +389,7 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
   if (showAddItemDialog || itemToEdit != null) {
     AddEditClothingDialog(
       existingItem = itemToEdit,
-      currentFolderId = state.filter.currentFolderId,
+      defaultFolderId = state.filter.currentFolderId,
       folders = state.allFolders,
       types = state.types,
       subTypes = state.subTypes,
