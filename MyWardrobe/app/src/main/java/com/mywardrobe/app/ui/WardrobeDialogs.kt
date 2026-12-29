@@ -486,8 +486,14 @@ fun ManageCategoriesDialog(
   subTypes: List<ClothingSubTypeEntity>,
   materials: List<MaterialEntity>,
   onAddType: (String) -> Unit,
+  onUpdateType: (ClothingTypeEntity, String) -> Unit,
+  onDeleteType: (ClothingTypeEntity, (String) -> Unit) -> Unit,
   onAddSubType: (Long, String) -> Unit,
+  onUpdateSubType: (ClothingSubTypeEntity, String) -> Unit,
+  onDeleteSubType: (ClothingSubTypeEntity, (String) -> Unit) -> Unit,
   onAddMaterial: (String, Uri?) -> Unit,
+  onUpdateMaterial: (MaterialEntity, String) -> Unit,
+  onDeleteMaterial: (MaterialEntity, (String) -> Unit) -> Unit,
   onDismiss: () -> Unit
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }

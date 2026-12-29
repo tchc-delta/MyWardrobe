@@ -1,5 +1,10 @@
 package com.mywardrobe.app.ui
 
+import android.widget.Toast
+import com.mywardrobe.app.updater.AppUpdater
+import com.mywardrobe.app.updater.ReleaseInfo
+import com.mywardrobe.app.updater.UpdateCheckResult
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -421,12 +426,15 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
 
 @Composable
 private fun FolderCard(
-        folder: FolderEntity,
-        onOpen: () -> Unit,
-        onTogglePin: () -> Unit,
-        onRename: () -> Unit,
-        onMove: () -> Unit,
-        onDelete: () -> Unit
+  folder: FolderEntity,
+  isSelectionMode: Boolean,
+  isSelected: Boolean,
+  onToggleSelect: () -> Unit,
+  onOpen: () -> Unit,
+  onTogglePin: () -> Unit,
+  onRename: () -> Unit,
+  onMove: () -> Unit,
+  onDelete: () -> Unit
 ) {
   var menuExpanded by remember { mutableStateOf(false) }
 
@@ -509,6 +517,9 @@ private fun FolderCard(
 @Composable
 private fun ClothingItemCard(
   item: ClothingItemEntity,
+  isSelectionMode: Boolean,
+  isSelected: Boolean,
+  onToggleSelect: () -> Unit,
   categoryLabel: String,
   materialName: String,
   swatchPath: String?,
