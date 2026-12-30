@@ -11,55 +11,74 @@ import java.io.FileOutputStream
 import java.util.UUID
 
 object ImageStorageHelper {
-  
-  /**
-  * Downscales and center-crops a picked image to a small 256x256 JPEG
-  * inside internal app storage (context.filesDir/swatches) and returns its path.
-  */
+
+  suspend fun decodeSampledBitmap(
+    context: Context,
+    sourceUri: Uri,
+    maxDimPx: Int = 1080
+  ): Bitmap? = withContext(Dispatchers.IO) {
+    try {
+      val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      context.contentResolver.openInputStream(sourceUri)?.use {
+        BitmapFactory.decodeStream(it, null, boundsOptions)
+      } ?: return@withContext null
+
+      var sampleSize = 1
+      val maxSourceDim = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
+      while (maxSourceDim / (sampleSize * 2) >= maxDimPx) {
+        sampleSize *= 2
+      }
+
+      val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+      context.contentResolver.openInputStream(sourceUri)?.use {
+        BitmapFactory.decodeStream(it, null, decodeOptions)
+      }
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  suspend fun saveCroppedSquareJpeg(
+    context: Context,
+    croppedBitmap: Bitmap,
+    subDir: String,
+    targetSizePx: Int = 512
+  ): String? = withContext(Dispatchers.IO) {
+    try {
+      val scaled = if (croppedBitmap.width != targetSizePx || croppedBitmap.height != targetSizePx) {
+        Bitmap.createScaledBitmap(croppedBitmap, targetSizePx, targetSizePx, true)
+      } else {
+        croppedBitmap
+      }
+
+      val dir = File(context.filesDir, subDir).apply { mkdirs() }
+      val outFile = File(dir, "${subDir}_${UUID.randomUUID()}.jpg")
+
+      FileOutputStream(outFile).use { fos ->
+        scaled.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+      }
+
+      if (scaled !== croppedBitmap) scaled.recycle()
+      outFile.absolutePath
+    } catch (e: Exception) {
+      null
+    }
+  }
+
   suspend fun saveCompressedSwatchJpeg(context: Context, sourceUri: Uri): String? =
     withContext(Dispatchers.IO) {
       try {
-        // 1. Read image dimensions only (no pixel allocation)
-        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(sourceUri)?.use {
-          BitmapFactory.decodeStream(it, null, boundsOptions)
-        } ?: return@withContext null
-  
-        // 2. Compute power-of-2 downsampling factor targeting ~256px
-        var sampleSize = 1
-        val minSourceDim = minOf(boundsOptions.outWidth, boundsOptions.outHeight)
-        while (minSourceDim / (sampleSize * 2) >= 256) {
-          sampleSize *= 2
-        }
-  
-        // 3. Decode downsampled bitmap safely
-        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val original = context.contentResolver.openInputStream(sourceUri)?.use {
-          BitmapFactory.decodeStream(it, null, decodeOptions)
-        } ?: return@withContext null
-  
+        val original = decodeSampledBitmap(context, sourceUri, 512) ?: return@withContext null
         val minDim = minOf(original.width, original.height)
         val startX = (original.width - minDim) / 2
         val startY = (original.height - minDim) / 2
         val square = Bitmap.createBitmap(original, startX, startY, minDim, minDim)
-        val scaled = Bitmap.createScaledBitmap(square, 256, 256, true)
-  
-        val swatchDir = File(context.filesDir, "swatches").apply { mkdirs() }
-        val outFile = File(swatchDir, "swatch_${UUID.randomUUID()}.jpg")
-  
-        FileOutputStream(outFile).use { fos ->
-          scaled.compress(Bitmap.CompressFormat.JPEG, 80, fos)
-        }
-  
-        // Safely recycle distinct bitmap instances only
-        if (scaled !== square && scaled !== original) scaled.recycle()
+        val path = saveCroppedSquareJpeg(context, square, "swatches", 256)
         if (square !== original) square.recycle()
         original.recycle()
-  
-        outFile.absolutePath
+        path
       } catch (e: Exception) {
         null
       }
     }
-
 }

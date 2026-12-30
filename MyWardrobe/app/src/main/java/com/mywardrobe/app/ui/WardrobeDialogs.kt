@@ -1,5 +1,6 @@
 package com.mywardrobe.app.ui
 
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -167,7 +168,6 @@ fun FolderNameDialog(
   )
 }
 
-// REPLACE MoveToFolderDialog IN: app/src/main/java/com/mywardrobe/app/ui/WardrobeDialogs.kt
 @Composable
 fun MoveToFolderDialog(
   title: String,
@@ -281,7 +281,7 @@ fun MoveToFolderDialog(
     confirmButton = {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
       ) {
         OutlinedButton(
           onClick = {
@@ -292,22 +292,31 @@ fun MoveToFolderDialog(
             }
           },
           enabled = browsingFolderId != null,
-          modifier = Modifier.weight(1f)
+          modifier = Modifier
+            .weight(1f)
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp),
+          contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
         ) {
-          Text("Back", maxLines = 1)
+          Text("Back", fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
         Button(
           onClick = { onSelect(browsingFolderId) },
           enabled = isAllowed(browsingFolderId),
-          modifier = Modifier.weight(1f)
+          modifier = Modifier
+            .weight(1f)
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp),
+          contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
         ) {
-          Text("Select", maxLines = 1)
+          Text("Select", fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
         TextButton(
           onClick = onDismiss,
-          modifier = Modifier.weight(1f)
+          modifier = Modifier
+            .weight(1f)
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp),
+          contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
         ) {
-          Text("Cancel", maxLines = 1)
+          Text("Cancel", fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
       }
     }
@@ -319,10 +328,11 @@ fun MoveToFolderDialog(
 fun AddEditClothingDialog(
   existingItem: ClothingItemEntity?,
   defaultFolderId: Long?,
+  folders: List<FolderEntity>,
   types: List<ClothingTypeEntity>,
   subTypes: List<ClothingSubTypeEntity>,
   materials: List<MaterialEntity>,
-  folders: List<FolderEntity>,
+  onSaveCroppedImage: (Bitmap, (String?) -> Unit) -> Unit,
   onDismiss: () -> Unit,
   onSave: (ClothingItemEntity) -> Unit
 ) {
@@ -352,6 +362,15 @@ fun AddEditClothingDialog(
   var notes by remember { mutableStateOf(existingItem?.notes ?: "") }
   val wordCount = WardrobeViewModel.countWords(notes)
   var errorMsg by remember { mutableStateOf<String?>(null) }
+
+  var imagePath by remember { mutableStateOf(existingItem?.imagePath) }
+  var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+
+  val clothingPhotoPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri ->
+    if (uri != null) pendingCropUri = uri
+  }
   
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -404,6 +423,47 @@ fun AddEditClothingDialog(
           optionLabel = { it?.name ?: "All Wardrobe (Root)" },
           onSelect = { selectedFolderId = it?.id }
         )
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          if (!imagePath.isNullOrBlank()) {
+            AsyncImage(
+              model = File(imagePath!!),
+              contentDescription = "Clothing image",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            )
+          }
+          OutlinedButton(
+            onClick = {
+              clothingPhotoPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+              )
+            },
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(
+              if (imagePath.isNullOrBlank()) "Add Image (Optional)" else "Change Image",
+              fontSize = 12.sp,
+              maxLines = 1
+            )
+          }
+          if (!imagePath.isNullOrBlank()) {
+            TextButton(
+              onClick = { imagePath = null },
+              modifier = Modifier.defaultMinSize(minWidth = 1.dp),
+              contentPadding = PaddingValues(horizontal = 6.dp)
+            ) {
+              Text("Remove", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
+          }
+        }
 
         var showHsvPicker by remember { mutableStateOf(false) }
 
@@ -478,34 +538,51 @@ fun AddEditClothingDialog(
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
   )
+
+  pendingCropUri?.let { uri ->
+    SquareImageCropDialog(
+      sourceUri = uri,
+      outputSizePx = 512,
+      onDismiss = { pendingCropUri = null },
+      onCropped = { croppedBmp ->
+        pendingCropUri = null
+        onSaveCroppedImage(croppedBmp) { savedPath ->
+          if (!savedPath.isNullOrBlank()) {
+            imagePath = savedPath
+          }
+        }
+      }
+    )
+  }
 }
 
-// FILE: app/src/main/java/com/mywardrobe/app/ui/WardrobeDialogs.kt (Replace ManageCategoriesDialog)
 @Composable
 fun ManageCategoriesDialog(
-    types: List<ClothingTypeEntity>,
-    subTypes: List<ClothingSubTypeEntity>,
-    materials: List<MaterialEntity>,
-    onAddType: (String) -> Unit,
-    onUpdateType: (ClothingTypeEntity, String) -> Unit,
-    onDeleteType: (ClothingTypeEntity, (String) -> Unit) -> Unit,
-    onAddSubType: (Long, String) -> Unit,
-    onUpdateSubType: (ClothingSubTypeEntity, String) -> Unit,
-    onDeleteSubType: (ClothingSubTypeEntity, (String) -> Unit) -> Unit,
-    onAddMaterial: (String, Uri?) -> Unit,
-    onUpdateMaterial: (MaterialEntity, String) -> Unit,
-    onDeleteMaterial: (MaterialEntity, (String) -> Unit) -> Unit,
-    onDismiss: () -> Unit
+  types: List<ClothingTypeEntity>,
+  subTypes: List<ClothingSubTypeEntity>,
+  materials: List<MaterialEntity>,
+  onAddType: (String) -> Unit,
+  onUpdateType: (ClothingTypeEntity, String) -> Unit,
+  onDeleteType: (ClothingTypeEntity, (String) -> Unit) -> Unit,
+  onAddSubType: (Long, String) -> Unit,
+  onUpdateSubType: (ClothingSubTypeEntity, String) -> Unit,
+  onDeleteSubType: (ClothingSubTypeEntity, (String) -> Unit) -> Unit,
+  onAddMaterial: (String, Bitmap?) -> Unit,
+  onUpdateMaterial: (MaterialEntity, String, Bitmap?, Boolean) -> Unit,
+  onDeleteMaterial: (MaterialEntity, (String) -> Unit) -> Unit,
+  onDismiss: () -> Unit
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }
   var newTypeName by remember { mutableStateOf("") }
   var newSubTypeName by remember { mutableStateOf("") }
   var parentTypeId by remember(types) { mutableStateOf(types.firstOrNull()?.id) }
   var newMaterialName by remember { mutableStateOf("") }
-  var pickedSwatchUri by remember { mutableStateOf<Uri?>(null) }
+  var newMaterialCroppedSwatch by remember { mutableStateOf<Bitmap?>(null) }
+  var pendingNewSwatchCropUri by remember { mutableStateOf<Uri?>(null) }
   var errorMsg by remember { mutableStateOf<String?>(null) }
 
   var editPrompt by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
+  var materialToEdit by remember { mutableStateOf<MaterialEntity?>(null) }
   var deletePrompt by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
   val typeMap = remember(types) { types.associateBy { it.id } }
@@ -519,8 +596,10 @@ fun ManageCategoriesDialog(
   }
 
   val photoPicker = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.PickVisualMedia()
-  ) { uri -> pickedSwatchUri = uri }
+      contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri ->
+      if (uri != null) pendingNewSwatchCropUri = uri
+  }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -555,7 +634,6 @@ fun ManageCategoriesDialog(
               items(types, key = { "t_${it.id}" }) { type ->
                 CategoryActionRow(
                   label = type.name,
-                  swatchPath = null,
                   onEdit = {
                     editPrompt = type.name to { updated ->
                       onUpdateType(type, updated)
@@ -595,7 +673,6 @@ fun ManageCategoriesDialog(
                 val parentName = typeMap[s.typeId]?.name ?: ""
                 CategoryActionRow(
                   label = "$parentName › ${s.name}",
-                  swatchPath = null,
                   onEdit = {
                     editPrompt = s.name to { updated ->
                       onUpdateSubType(s, updated)
@@ -637,16 +714,11 @@ fun ManageCategoriesDialog(
           }
 
           2 -> {
-            LazyColumn(Modifier.height(150.dp)) {
+            LazyColumn(Modifier.height(160.dp)) {
               items(materials, key = { "m_${it.id}" }) { mat ->
-                CategoryActionRow(
-                  label = mat.name,
-                  swatchPath = mat.swatchImagePath,
-                  onEdit = {
-                    editPrompt = mat.name to { updated ->
-                      onUpdateMaterial(mat, updated)
-                    }
-                  },
+                MaterialActionRow(
+                  material = mat,
+                  onEdit = { materialToEdit = mat },
                   onDelete = {
                     deletePrompt = "Material ${mat.name} will be deleted" to {
                       onDeleteMaterial(mat) { err -> errorMsg = err }
@@ -672,15 +744,15 @@ fun ManageCategoriesDialog(
                 modifier = Modifier.weight(1f)
               ) {
                 Text(
-                  if (pickedSwatchUri == null) "Pick Swatch" else "Swatch ✓",
+                  if (newMaterialCroppedSwatch == null) "Pick Swatch" else "Swatch ✓",
                   fontSize = 12.sp
                 )
               }
               Button(onClick = {
                 if (newMaterialName.isNotBlank()) {
-                  onAddMaterial(newMaterialName, pickedSwatchUri)
+                  onAddMaterial(newMaterialName, newMaterialCroppedSwatch)
                   newMaterialName = ""
-                  pickedSwatchUri = null
+                  newMaterialCroppedSwatch = null
                 }
               }) { Text("Add", fontSize = 12.sp) }
             }
@@ -691,6 +763,18 @@ fun ManageCategoriesDialog(
     confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
   )
 
+  pendingNewSwatchCropUri?.let { uri ->
+    SquareImageCropDialog(
+      sourceUri = uri,
+      outputSizePx = 256,
+      onDismiss = { pendingNewSwatchCropUri = null },
+      onCropped = { bmp ->
+        newMaterialCroppedSwatch = bmp
+        pendingNewSwatchCropUri = null
+      }
+    )
+  }
+
   editPrompt?.let { (currentName, onSaveEdit) ->
     FolderNameDialog(
       title = "Edit Name",
@@ -699,6 +783,17 @@ fun ManageCategoriesDialog(
       onConfirm = { newName ->
         onSaveEdit(newName)
         editPrompt = null
+      }
+    )
+  }
+
+  materialToEdit?.let { mat ->
+    EditMaterialDialog(
+      material = mat,
+      onDismiss = { materialToEdit = null },
+      onSave = { updatedName, newSwatchBmp, removeSwatch ->
+        onUpdateMaterial(mat, updatedName, newSwatchBmp, removeSwatch)
+        materialToEdit = null
       }
     )
   }
@@ -718,7 +813,6 @@ fun ManageCategoriesDialog(
 @Composable
 private fun CategoryActionRow(
   label: String,
-  swatchPath: String?,
   onEdit: () -> Unit,
   onDelete: () -> Unit
 ) {
@@ -728,17 +822,6 @@ private fun CategoryActionRow(
       .padding(vertical = 2.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    if (!swatchPath.isNullOrBlank()) {
-      AsyncImage(
-        model = File(swatchPath),
-        contentDescription = label,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-          .size(20.dp)
-          .clip(RoundedCornerShape(4.dp))
-      )
-      Spacer(Modifier.width(6.dp))
-    }
     Text(
       text = label,
       fontSize = 12.sp,
@@ -760,6 +843,178 @@ private fun CategoryActionRow(
     ) {
       Text("Delete", fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.error)
     }
+  }
+}
+
+@Composable
+private fun MaterialActionRow(
+  material: MaterialEntity,
+  onEdit: () -> Unit,
+  onDelete: () -> Unit
+) {
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .heightIn(min = 40.dp)
+      .padding(vertical = 3.dp)
+  ) {
+    Text(
+      text = material.name,
+      fontSize = 12.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier
+        .align(Alignment.CenterStart)
+        .fillMaxWidth(0.38f)
+    )
+
+    if (!material.swatchImagePath.isNullOrBlank()) {
+      AsyncImage(
+        model = File(material.swatchImagePath),
+        contentDescription = material.name,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+          .align(Alignment.Center)
+          .size(32.dp)
+          .clip(RoundedCornerShape(8.dp))
+          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+      )
+    }
+
+    Row(
+      modifier = Modifier.align(Alignment.CenterEnd),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      TextButton(
+        onClick = onEdit,
+        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+      ) {
+        Text("Edit", fontSize = 11.sp, maxLines = 1)
+      }
+      TextButton(
+        onClick = onDelete,
+        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+      ) {
+        Text("Delete", fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.error)
+      }
+    }
+  }
+}
+
+@Composable
+private fun EditMaterialDialog(
+  material: MaterialEntity,
+  onDismiss: () -> Unit,
+  onSave: (name: String, newSwatchBitmap: Bitmap?, removeSwatch: Boolean) -> Unit
+) {
+  var name by remember { mutableStateOf(material.name) }
+  var newSwatchBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var removeSwatch by remember { mutableStateOf(false) }
+  var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+
+  val swatchPicker = rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri ->
+      if (uri != null) pendingCropUri = uri
+  }
+
+  val hasVisibleSwatch = newSwatchBitmap != null || (!removeSwatch && !material.swatchImagePath.isNullOrBlank())
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Edit Material") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Material Name") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          when {
+            newSwatchBitmap != null -> {
+              androidx.compose.foundation.Image(
+                bitmap = newSwatchBitmap!!.asImageBitmap(),
+                contentDescription = "New swatch",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                  .size(44.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+              )
+            }
+            !removeSwatch && !material.swatchImagePath.isNullOrBlank() -> {
+              AsyncImage(
+                model = File(material.swatchImagePath),
+                contentDescription = material.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                  .size(44.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+              )
+            }
+          }
+
+          OutlinedButton(
+            onClick = {
+              swatchPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+              )
+            },
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(if (hasVisibleSwatch) "Change Swatch" else "Add Swatch", fontSize = 12.sp)
+          }
+
+          if (hasVisibleSwatch) {
+            TextButton(
+              onClick = {
+                newSwatchBitmap = null
+                removeSwatch = true
+              },
+              modifier = Modifier.defaultMinSize(minWidth = 1.dp),
+              contentPadding = PaddingValues(horizontal = 6.dp)
+            ) {
+              Text("Delete", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        enabled = name.isNotBlank(),
+        onClick = { onSave(name.trim(), newSwatchBitmap, removeSwatch) }
+      ) {
+        Text("Save")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancel") }
+    }
+  )
+
+  pendingCropUri?.let { uri ->
+    SquareImageCropDialog(
+      sourceUri = uri,
+      outputSizePx = 256,
+      onDismiss = { pendingCropUri = null },
+      onCropped = { bmp ->
+        newSwatchBitmap = bmp
+        removeSwatch = false
+        pendingCropUri = null
+      }
+    )
   }
 }
 

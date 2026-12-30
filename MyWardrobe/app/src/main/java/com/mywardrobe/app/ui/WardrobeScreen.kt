@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -394,6 +395,7 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
       types = state.types,
       subTypes = state.subTypes,
       materials = state.materials,
+      onSaveCroppedImage = viewModel::saveCroppedClothingImage,
       onDismiss = {
         showAddItemDialog = false
         itemToEdit = null
@@ -417,7 +419,7 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
       onAddSubType = viewModel::addSubType,
       onUpdateSubType = viewModel::updateSubType,
       onDeleteSubType = viewModel::deleteSubType,
-      onAddMaterial = viewModel::addMaterial,
+      onAddMaterial = viewModel::addMaterialWithBitmap,
       onUpdateMaterial = viewModel::updateMaterial,
       onDeleteMaterial = viewModel::deleteMaterial,
       onDismiss = { showTaxonomyDialog = false }
@@ -553,92 +555,136 @@ private fun ClothingItemCard(
   onMove: () -> Unit,
   onDelete: () -> Unit
 ) {
+  val composeColor = Color(item.colorRgb)
   val r = AndroidColor.red(item.colorRgb)
   val g = AndroidColor.green(item.colorRgb)
   val b = AndroidColor.blue(item.colorRgb)
-  val composeColor = Color(r, g, b)
+  val margin3px = with(LocalDensity.current) { 3f.toDp() }
+  val hasClothingImage = !item.imagePath.isNullOrBlank()
 
   Card(
     modifier = Modifier
-      .fillMaxWidth()
-      .then(if (isSelectionMode) Modifier.clickable { onToggleSelect() } else Modifier)
+    .fillMaxWidth()
+    .then(if (isSelectionMode) Modifier.clickable { onToggleSelect() } else Modifier)
   ) {
     Column {
       Box(
         modifier = Modifier
-          .fillMaxWidth()
-          .height(8.dp)
-          .background(composeColor)
+        .fillMaxWidth()
+        .height(8.dp)
+        .background(composeColor)
       )
-      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          if (isSelectionMode) {
-            Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
-          }
-          Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      Box(modifier = Modifier.fillMaxWidth()) {
+        if (hasClothingImage) {
+          AsyncImage(
+            model = File(item.imagePath!!),
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+              .align(Alignment.TopEnd)
+              .padding(top = margin3px, end = margin3px)
+              .size(64.dp)
+              .clip(RoundedCornerShape(14.dp))
+              .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+          )
         }
-        Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-          categoryLabel,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
 
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-              modifier =
-                Modifier.size(14.dp)
-                  .clip(CircleShape)
-                  .background(composeColor)
-                  .border(1.dp, Color.Gray, CircleShape)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("RGB($r, $g, $b)", style = MaterialTheme.typography.labelMedium)
-          }
-
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!swatchPath.isNullOrBlank()) {
-              AsyncImage(
-                model = File(swatchPath),
-                contentDescription = materialName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(4.dp))
-              )
-              Spacer(Modifier.width(6.dp))
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(end = if (hasClothingImage) 68.dp else 0.dp)
+          ) {
+            if (isSelectionMode) {
+              Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
             }
-            Text(materialName, style = MaterialTheme.typography.labelMedium)
+            Text(
+              text = item.name,
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold
+            )
           }
-        }
 
-        if (item.notes.isNotBlank()) {
-          Text(item.notes, style = MaterialTheme.typography.bodySmall)
-        }
-
-        if (item.storeUrl.startsWith("http://") || item.storeUrl.startsWith("https://")) {
           Text(
-            text = "Open Online Store Link ↗",
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.clickable { onOpenUrl(item.storeUrl) }
+            text = categoryLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = if (hasClothingImage) 68.dp else 0.dp)
           )
-        }
 
-        if (folderLabel != null) {
-          Text(
-                  "Folder: $folderLabel",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant
-          )
-        }
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(end = if (hasClothingImage) 68.dp else 0.dp)
+          ) {
+            AssistChip(
+              onClick = {},
+              label = { Text("RGB($r, $g, $b)", style = MaterialTheme.typography.labelSmall) },
+              leadingIcon = {
+                Box(
+                  modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(composeColor)
+                )
+              }
+            )
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = onMove) { Text("Move") }
-          TextButton(onClick = onEdit) { Text("Edit") }
-          TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            AssistChip(
+              onClick = {},
+              label = { Text(materialName, style = MaterialTheme.typography.labelSmall) },
+              leadingIcon = if (!swatchPath.isNullOrBlank()) {
+                {
+                  AsyncImage(
+                    model = File(swatchPath),
+                    contentDescription = materialName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                      .size(18.dp)
+                      .clip(RoundedCornerShape(4.dp))
+                  )
+                }
+              } else null
+            )
+          }
+
+          if (item.notes.isNotBlank()) {
+            Text(item.notes, style = MaterialTheme.typography.bodySmall)
+          }
+
+          if (item.storeUrl.startsWith("http://", ignoreCase = true) ||
+            item.storeUrl.startsWith("https://", ignoreCase = true)
+          ) {
+            Text(
+              text = "Open Online Store Link ↗",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.clickable { onOpenUrl(item.storeUrl) }
+            )
+          }
+
+          folderLabel?.let {
+            Text(
+              text = "Folder: $it",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+          ) {
+            TextButton(onClick = onMove) { Text("Move") }
+            TextButton(onClick = onEdit) { Text("Edit") }
+            TextButton(onClick = onDelete) {
+              Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+          }
         }
       }
     }

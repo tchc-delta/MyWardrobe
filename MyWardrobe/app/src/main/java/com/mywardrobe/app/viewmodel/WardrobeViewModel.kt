@@ -3,6 +3,7 @@ package com.mywardrobe.app.viewmodel
 import android.app.Application
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mywardrobe.app.data.ClothingItemEntity
@@ -87,8 +88,13 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
     @Suppress("UNCHECKED_CAST")
     val materials = values[4] as List<MaterialEntity>
     val filter = values[5] as FilterState
-    
-    val visibleFolders = allFolders.filter { it.parentId == filter.currentFolderId }
+
+    val query = filter.searchQuery.trim()
+    val visibleFolders = allFolders
+      .filter { it.parentId == filter.currentFolderId }
+      .filter { folder ->
+        query.isBlank() || folder.name.contains(query, ignoreCase = true)
+      }
     val breadcrumbs = buildBreadcrumbs(allFolders, filter.currentFolderId)
     
     val allowedFolderIds: Set<Long?>? = when {
@@ -318,9 +324,58 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       }
   }
 
-  fun updateMaterial(material: MaterialEntity, newName: String) {
-      if (newName.isBlank()) return
-      viewModelScope.launch { repository.updateMaterial(material.copy(name = newName.trim())) }
+  fun saveCroppedClothingImage(bitmap: Bitmap, onSaved: (String?) -> Unit) {
+    viewModelScope.launch {
+      val path = ImageStorageHelper.saveCroppedSquareJpeg(
+        context = getApplication(),
+        croppedBitmap = bitmap,
+        subDir = "clothing",
+        targetSizePx = 512
+      )
+      onSaved(path)
+    }
+  }
+
+  fun addMaterialWithBitmap(name: String, croppedSwatch: Bitmap?) {
+    if (name.isBlank()) return
+    viewModelScope.launch {
+      val savedPath = croppedSwatch?.let {
+        ImageStorageHelper.saveCroppedSquareJpeg(
+          context = getApplication(),
+          croppedBitmap = it,
+          subDir = "swatches",
+          targetSizePx = 256
+        )
+      }
+      repository.addMaterial(name.trim(), savedPath)
+    }
+  }
+
+  fun updateMaterial(
+    material: MaterialEntity,
+    newName: String,
+    newSwatchBitmap: Bitmap? = null,
+    removeSwatch: Boolean = false
+  ) {
+    if (newName.isBlank()) return
+    viewModelScope.launch {
+      val updatedPath = when {
+        removeSwatch -> null
+        newSwatchBitmap != null -> ImageStorageHelper.saveCroppedSquareJpeg(
+          context = getApplication(),
+          croppedBitmap = newSwatchBitmap,
+          subDir = "swatches",
+          targetSizePx = 256
+        )
+        else -> material.swatchImagePath
+      }
+      repository.updateMaterial(
+        material.copy(
+          name = newName.trim(),
+          swatchImagePath = updatedPath
+        )
+      )
+    }
   }
 
   fun deleteMaterial(material: MaterialEntity, onError: (String) -> Unit) {
