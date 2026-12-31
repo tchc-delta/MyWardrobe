@@ -108,14 +108,13 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
     val subTypeMap = subTypes.associateBy { it.id }
     val typeMap = types.associateBy { it.id }
     val materialMap = materials.associateBy { it.id }
-    val query = filter.searchQuery.trim().lowercase()
     
     val filteredItems = allItems.filter { item ->
       val sub = subTypeMap[item.subtypeId]
       val matchesFolder = allowedFolderIds == null || item.folderId in allowedFolderIds
-      val matchesSearch = query.isEmpty() ||
-        item.name.lowercase().contains(query) ||
-        item.notes.lowercase().contains(query)
+      val matchesSearch = query.isBlank() ||
+        item.name.contains(query, ignoreCase = true) ||
+        item.notes.contains(query, ignoreCase = true)
       val matchesType = filter.selectedTypeId == null || sub?.typeId == filter.selectedTypeId
       val matchesSubType = filter.selectedSubTypeId == null || item.subtypeId == filter.selectedSubTypeId
       val matchesMaterial = filter.selectedMaterialId == null || item.materialId == filter.selectedMaterialId
