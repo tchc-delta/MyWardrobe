@@ -29,6 +29,10 @@ enum class SortOption(val label: String) {
   MATERIAL("Material"),
   COLOR("Colour Match")
 }
+enum class SortOrder(val label: String) {
+    ASCENDING("Ascending"),
+    DESCENDING("Descending")
+}
 
 data class FilterState(
   val currentFolderId: Long? = null,
@@ -40,6 +44,7 @@ data class FilterState(
   val useColorFilter: Boolean = false,
   val targetColorRgb: Int = AndroidColor.rgb(43, 65, 98),
   val sortOption: SortOption = SortOption.NAME
+  val sortOrder: SortOrder = SortOrder.ASCENDING
 )
 
 data class WardrobeUiState(
@@ -123,24 +128,21 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       
       matchesFolder && matchesSearch && matchesType && matchesSubType && matchesMaterial && matchesColor
     }.sortedWith { a, b ->
-      when (filter.sortOption) {
-        SortOption.NAME -> a.name.compareTo(b.name, ignoreCase = true)
-        SortOption.TYPE -> {
-          val subA = subTypeMap[a.subtypeId]
-          val subB = subTypeMap[b.subtypeId]
-          val keyA = "${typeMap[subA?.typeId]?.name.orEmpty()} ${subA?.name.orEmpty()}"
-          val keyB = "${typeMap[subB?.typeId]?.name.orEmpty()} ${subB?.name.orEmpty()}"
-          keyA.compareTo(keyB, ignoreCase = true)
+      val sortedItems = when (filter.sortOption) {
+        SortOption.NAME -> filteredItems.sortedBy { it.name.lowercase() }
+        SortOption.TYPE -> filteredItems.sortedBy {
+          val sub = subTypeMap[it.subtypeId]
+          val typeName = typeMap[sub?.typeId]?.name.orEmpty()
+          "$typeName ${sub?.name.orEmpty()}".lowercase()
         }
-        SortOption.MATERIAL -> {
-          val matA = materialMap[a.materialId]?.name.orEmpty()
-          val matB = materialMap[b.materialId]?.name.orEmpty()
-          matA.compareTo(matB, ignoreCase = true)
+        SortOption.MATERIAL -> filteredItems.sortedBy {
+          materialMap[it.materialId]?.name.orEmpty().lowercase()
         }
-        SortOption.COLOR -> {
-          colorDistance(a.colorRgb, filter.targetColorRgb)
-            .compareTo(colorDistance(b.colorRgb, filter.targetColorRgb))
+        SortOption.COLOR -> filteredItems.sortedBy {
+          rgbDistance(it.colorRgb, filter.targetColorRgb)
         }
+      }.let { list ->
+        if (filter.sortOrder == SortOrder.DESCENDING) list.reversed() else list
       }
     }
     
@@ -172,10 +174,36 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
   }
   
   // --- Folder Operations ---
-  fun createFolder(name: String) {
+  fun createFolder(name: String, colorRgb: Int? = null) {
     if (name.isBlank()) return
     viewModelScope.launch {
-      repository.createFolder(name, filterFlow.value.currentFolderId)
+      repository.createFolder(name, filterFlow.value.currentFolderId, colorRgb)
+    }
+  }
+
+  fun updateFolderColor(folder: FolderEntity, colorRgb: Int?) {
+    viewModelScope.launch {
+      repository.updateFolder(folder.copy(colorRgb = colorRgb))
+    }
+  }
+
+  fun saveClothingImages(
+    sourceUri: Uri,
+    croppedBitmap: Bitmap,
+    onSaved: (thumbPath: String?, fullPath: String?) -> Unit
+  ) {
+    viewModelScope.launch {
+      val thumbPath = ImageStorageHelper.saveCroppedSquareJpeg(
+        context = getApplication(),
+        croppedBitmap = croppedBitmap,
+        subDir = "clothing",
+        targetSizePx = 256
+      )
+      val fullPath = ImageStorageHelper.saveFullImageUnder500Kb(
+        context = getApplication(),
+        sourceUri = sourceUri
+      )
+      onSaved(thumbPath, fullPath)
     }
   }
   

@@ -16,7 +16,9 @@ data class FolderEntity(
   val name: String,
   @ColumnInfo(name = "parent_id") val parentId: Long? = null,
   @ColumnInfo(name = "is_pinned") val isPinned: Boolean = false,
-  @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis()
+  @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis(),
+  @ColumnInfo(name = "color_rgb")
+  val colorRgb: Int? = null
 )
 
 @Entity(tableName = "clothing_types")
@@ -95,5 +97,7 @@ data class ClothingItemEntity(
   val notes: String = "",
   @ColumnInfo(name = "store_url") val storeUrl: String = "",
   @ColumnInfo(name = "image_path")
-  val imagePath: String? = null
+  val imagePath: String? = null,
+  @ColumnInfo(name = "full_image_path")
+  val fullImagePath: String? = null
 )

@@ -9,11 +9,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -22,7 +24,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -66,6 +70,14 @@ fun FilterSortPanel(
         options = SortOption.entries,
         optionLabel = { it.label },
         onSelect = { opt -> onUpdateFilter { it.copy(sortOption = opt) } }
+      )
+
+      SimpleDropdown(
+        label = "Sort Order",
+        selectedText = filter.sortOrder.label,
+        options = SortOrder.entries,
+        optionLabel = { it.label },
+        onSelect = { order -> onUpdateFilter { it.copy(sortOrder = order) } }
       )
       
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,7 +345,7 @@ fun AddEditClothingDialog(
   types: List<ClothingTypeEntity>,
   subTypes: List<ClothingSubTypeEntity>,
   materials: List<MaterialEntity>,
-  onSaveCroppedImage: (Bitmap, (String?) -> Unit) -> Unit,
+  onSaveClothingImages: (Uri, Bitmap, (String?, String?) -> Unit) -> Unit,
   onDismiss: () -> Unit,
   onSave: (ClothingItemEntity) -> Unit
 ) {
@@ -365,6 +377,7 @@ fun AddEditClothingDialog(
   var errorMsg by remember { mutableStateOf<String?>(null) }
 
   var imagePath by remember { mutableStateOf(existingItem?.imagePath) }
+  var fullImagePath by remember { mutableStateOf(existingItem?.fullImagePath) }
   var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
 
   val clothingPhotoPicker = rememberLauncherForActivityResult(
@@ -457,7 +470,10 @@ fun AddEditClothingDialog(
           }
           if (!imagePath.isNullOrBlank()) {
             TextButton(
-              onClick = { imagePath = null },
+              onClick = {
+                imagePath = null
+                fullImagePath = null
+              },
               modifier = Modifier.defaultMinSize(minWidth = 1.dp),
               contentPadding = PaddingValues(horizontal = 6.dp)
             ) {
@@ -531,7 +547,8 @@ fun AddEditClothingDialog(
                 colorRgb = AndroidColor.rgb(r.toInt(), g.toInt(), b.toInt()),
                 notes = notes.trim(),
                 storeUrl = storeUrl.trim(),
-                imagePath = imagePath
+                imagePath = imagePath,
+                fullImagePath = fullImagePath
               )
             )
           }
@@ -544,14 +561,14 @@ fun AddEditClothingDialog(
   pendingCropUri?.let { uri ->
     SquareImageCropDialog(
       sourceUri = uri,
-      outputSizePx = 512,
+      outputSizePx = 256,
       onDismiss = { pendingCropUri = null },
       onCropped = { croppedBmp ->
+        val pickedUri = uri
         pendingCropUri = null
-        onSaveCroppedImage(croppedBmp) { savedPath ->
-          if (!savedPath.isNullOrBlank()) {
-            imagePath = savedPath
-          }
+        onSaveClothingImages(pickedUri, croppedBmp) { savedThumb, savedFull ->
+          if (!savedThumb.isNullOrBlank()) imagePath = savedThumb
+          if (!savedFull.isNullOrBlank()) fullImagePath = savedFull
         }
       }
     )
@@ -1029,11 +1046,11 @@ private fun RgbSliderGroup(
 ) {
   Column {
     Text("R: ${r.toInt()}", style = MaterialTheme.typography.labelSmall)
-    Slider(value = r, onValueChange = { onChange(it, g, b) }, valueRange = 0f..255f)
+    RgbSliderRow(label = "R", value = r, onValueChange = { r = it })
     Text("G: ${g.toInt()}", style = MaterialTheme.typography.labelSmall)
-    Slider(value = g, onValueChange = { onChange(r, it, b) }, valueRange = 0f..255f)
+    RgbSliderRow(label = "G", value = g, onValueChange = { g = it })
     Text("B: ${b.toInt()}", style = MaterialTheme.typography.labelSmall)
-    Slider(value = b, onValueChange = { onChange(r, g, it) }, valueRange = 0f..255f)
+    RgbSliderRow(label = "B", value = b, onValueChange = { b = it })
   }
 }
 
@@ -1097,4 +1114,188 @@ fun ConfirmActionDialog(
             TextButton(onClick = onCancel) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun RgbSliderRow(
+  label: String,
+  value: Float,
+  onValueChange: (Float) -> Unit
+) {
+  var textValue by remember { mutableStateOf(value.toInt().toString()) }
+
+  LaunchedEffect(value.toInt()) {
+    val intStr = value.toInt().toString()
+    if (textValue.toIntOrNull() != value.toInt()) {
+      textValue = intStr
+    }
+  }
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Text(
+        text = "$label: ${value.toInt()}",
+        style = MaterialTheme.typography.labelMedium
+      )
+      OutlinedTextField(
+        value = textValue,
+        onValueChange = { input ->
+          val digitsOnly = input.filter(Char::isDigit).take(3)
+          textValue = digitsOnly
+          digitsOnly.toIntOrNull()?.let { parsed ->
+            val clamped = parsed.coerceIn(0, 255)
+            onValueChange(clamped.toFloat())
+          }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MaterialTheme.typography.bodySmall,
+        modifier = Modifier
+          .width(72.dp)
+          .height(46.dp)
+      )
+    }
+    Slider(
+      value = value,
+      onValueChange = { onValueChange(it) },
+      valueRange = 0f..255f
+    )
+  }
+}
+
+@Composable
+fun CreateFolderDialog(
+  onDismiss: () -> Unit,
+  onConfirm: (name: String, colorRgb: Int?) -> Unit
+) {
+  var name by remember { mutableStateOf("") }
+  var selectedColorRgb by remember { mutableStateOf<Int?>(null) }
+  var showColorPicker by remember { mutableStateOf(false) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("New Folder") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Folder Name") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Text("Folder Colour:", style = MaterialTheme.typography.bodyMedium)
+          Box(
+            modifier = Modifier
+              .size(30.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(
+                selectedColorRgb?.let { Color(it) }
+                  ?: MaterialTheme.colorScheme.surfaceVariant
+              )
+              .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
+              .clickable { showColorPicker = true }
+          )
+          OutlinedButton(
+            onClick = { showColorPicker = true },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+          ) {
+            Text(if (selectedColorRgb == null) "Pick Colour" else "Change", fontSize = 12.sp)
+          }
+          if (selectedColorRgb != null) {
+            TextButton(
+              onClick = { selectedColorRgb = null },
+              modifier = Modifier.defaultMinSize(minWidth = 1.dp),
+              contentPadding = PaddingValues(horizontal = 6.dp)
+            ) {
+              Text("Reset", fontSize = 12.sp)
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        enabled = name.isNotBlank(),
+        onClick = { onConfirm(name.trim(), selectedColorRgb) }
+      ) { Text("Create") }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancel") }
+    }
+  )
+
+  if (showColorPicker) {
+    HsvColorPickerDialog(
+      initialColorRgb = selectedColorRgb ?: AndroidColor.rgb(43, 65, 98),
+      onDismiss = { showColorPicker = false },
+      onSelect = { picked ->
+        selectedColorRgb = picked
+        showColorPicker = false
+      }
+    )
+  }
+}
+
+@Composable
+fun FullImageViewerDialog(
+  imagePath: String,
+  title: String,
+  onDismiss: () -> Unit
+) {
+  var scale by remember { mutableFloatStateOf(1f) }
+  var offset by remember { mutableStateOf(Offset.Zero) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Text(
+        text = title,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+    },
+    text = {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 240.dp, max = 460.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(Color.Black)
+          .pointerInput(Unit) {
+            detectTransformGestures { _, pan, zoom, _ ->
+              scale = (scale * zoom).coerceIn(1f, 4f)
+              offset = if (scale > 1f) offset + pan else Offset.Zero
+            }
+          },
+        contentAlignment = Alignment.Center
+      ) {
+        AsyncImage(
+          model = File(imagePath),
+          contentDescription = title,
+          contentScale = ContentScale.Fit,
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+              scaleX = scale
+              scaleY = scale
+              translationX = offset.x
+              translationY = offset.y
+            }
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onDismiss) { Text("Close") }
+    }
+  )
 }

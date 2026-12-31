@@ -61,6 +61,8 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
   var showNewFolderDialog by remember { mutableStateOf(false) }
   var folderToRename by remember { mutableStateOf<FolderEntity?>(null) }
   var folderToMove by remember { mutableStateOf<FolderEntity?>(null) }
+  var folderToRecolor by remember { mutableStateOf<FolderEntity?>(null) }
+  var fullImagePreview by remember { mutableStateOf<Pair<String, String>?>(null) } // (title, path)
   var itemToMove by remember { mutableStateOf<ClothingItemEntity?>(null) }
   var showAddItemDialog by remember { mutableStateOf(false) }
   var itemToEdit by remember { mutableStateOf<ClothingItemEntity?>(null) }
@@ -222,6 +224,7 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
               onOpen = { viewModel.navigateToFolder(folder.id) },
               onTogglePin = { viewModel.togglePinFolder(folder) },
               onRename = { folderToRename = folder },
+              onChangeColor = { folderToRecolor = folder },
               onMove = { folderToMove = folder },
               onDelete = {
                 singleDeletePrompt = "Folder ${folder.name} will be deleted" to {
@@ -280,6 +283,12 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
                 }
               },
               onEdit = { itemToEdit = item },
+              onClickImage = {
+                val fullPath = item.fullImagePath?.takeIf { it.isNotBlank() } ?: item.imagePath
+                if (!fullPath.isNullOrBlank()) {
+                  fullImagePreview = item.name to fullPath
+                }
+              },
               onMove = { itemToMove = item },
               onDelete = {
                 singleDeletePrompt = "Clothing ${item.name} will be deleted" to {
@@ -294,14 +303,12 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
   }
 
   if (showNewFolderDialog) {
-    FolderNameDialog(
-            title = "New Folder",
-            initialName = "",
-            onDismiss = { showNewFolderDialog = false },
-            onConfirm = { name ->
-              viewModel.createFolder(name)
-              showNewFolderDialog = false
-            }
+    CreateFolderDialog(
+      onDismiss = { showNewFolderDialog = false },
+      onConfirm = { name, colorRgb ->
+        viewModel.createFolder(name, colorRgb)
+        showNewFolderDialog = false
+      }
     )
   }
 
@@ -395,7 +402,7 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
       types = state.types,
       subTypes = state.subTypes,
       materials = state.materials,
-      onSaveCroppedImage = viewModel::saveCroppedClothingImage,
+      onSaveClothingImages = viewModel::saveClothingImages,
       onDismiss = {
         showAddItemDialog = false
         itemToEdit = null
@@ -448,6 +455,25 @@ fun WardrobeScreen(viewModel: WardrobeViewModel) {
       }
     )
   }
+
+  folderToRecolor?.let { folder ->
+    HsvColorPickerDialog(
+      initialColorRgb = folder.colorRgb ?: AndroidColor.rgb(43, 65, 98),
+      onDismiss = { folderToRecolor = null },
+      onSelect = { pickedRgb ->
+        viewModel.updateFolderColor(folder, pickedRgb)
+        folderToRecolor = null
+      }
+    )
+  }
+
+  fullImagePreview?.let { (title, path) ->
+    FullImageViewerDialog(
+      imagePath = path,
+      title = title,
+      onDismiss = { fullImagePreview = null }
+    )
+  }
 }
 
 @Composable
@@ -459,6 +485,7 @@ private fun FolderCard(
   onOpen: () -> Unit,
   onTogglePin: () -> Unit,
   onRename: () -> Unit,
+  onChangeColor: () -> Unit,
   onMove: () -> Unit,
   onDelete: () -> Unit
 ) {
@@ -467,73 +494,88 @@ private fun FolderCard(
   Card(
     modifier = Modifier
       .fillMaxWidth()
-      .clickable(onClick = if (isSelectionMode) onToggleSelect else onOpen),
-    colors =
-      CardDefaults.cardColors(
-        containerColor =
-          if (folder.isPinned) MaterialTheme.colorScheme.secondaryContainer
-          else MaterialTheme.colorScheme.surfaceVariant
-      )
+      .clickable(onClick = if (isSelectionMode) onToggleSelect else onOpen)
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      if (isSelectionMode) {
-        Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
-      }
-      Icon(Icons.Default.Folder, contentDescription = null)
-      Spacer(Modifier.width(10.dp))
-      Text(
-        text = folder.name,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.weight(1f),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-      if (folder.isPinned) {
-        Icon(
-          Icons.Default.PushPin,
-          contentDescription = "Pinned",
-          modifier = Modifier.size(18.dp),
-          tint = MaterialTheme.colorScheme.primary
+    Column {
+      if (folderColor != null) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .background(folderColor)
         )
       }
-      Box {
-        IconButton(onClick = { menuExpanded = true }) {
-          Icon(Icons.Default.MoreVert, contentDescription = "Folder Actions")
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        if (isSelectionMode) {
+          Checkbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
         }
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-          DropdownMenuItem(
-            text = { Text(if (folder.isPinned) "Unpin" else "Pin") },
-            onClick = {
-              menuExpanded = false
-              onTogglePin()
-            }
+        Icon(
+          imageVector = Icons.Default.Folder,
+          contentDescription = null,
+          tint = folderColor ?: LocalContentColor.current
+        )
+        Text(
+          text = folder.name,
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.weight(1f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        if (folder.isPinned) {
+          Icon(
+            Icons.Default.PushPin,
+            contentDescription = "Pinned",
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary
           )
-          DropdownMenuItem(
-            text = { Text("Rename") },
-            onClick = {
-              menuExpanded = false
-              onRename()
-            }
-          )
-          DropdownMenuItem(
-            text = { Text("Move to...") },
-            onClick = {
-              menuExpanded = false
-              onMove()
-            }
-          )
-          DropdownMenuItem(
-            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-            onClick = {
-              menuExpanded = false
-              onDelete()
-            }
-          )
+        }
+        Box {
+          IconButton(onClick = { menuExpanded = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Folder Actions")
+          }
+          DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(
+              text = { Text(if (folder.isPinned) "Unpin" else "Pin") },
+              onClick = {
+                menuExpanded = false
+                onTogglePin()
+              }
+            )
+            DropdownMenuItem(
+              text = { Text("Rename") },
+              onClick = {
+                menuExpanded = false
+                onRename()
+              }
+            )
+            DropdownMenuItem(
+              text = { Text("Change Colour") },
+              onClick = {
+                menuExpanded = false
+                onChangeColor()
+              }
+            )
+            DropdownMenuItem(
+              text = { Text("Move to...") },
+              onClick = {
+                menuExpanded = false
+                onMove()
+              }
+            )
+            DropdownMenuItem(
+              text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+              onClick = {
+                menuExpanded = false
+                onDelete()
+              }
+            )
+          }
         }
       }
     }
@@ -552,6 +594,7 @@ private fun ClothingItemCard(
   folderLabel: String?,
   onOpenUrl: (String) -> Unit,
   onEdit: () -> Unit,
+  onClickImage: () -> Unit,
   onMove: () -> Unit,
   onDelete: () -> Unit
 ) {
@@ -586,6 +629,7 @@ private fun ClothingItemCard(
               .size(64.dp)
               .clip(RoundedCornerShape(14.dp))
               .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+              .clickable { onClickImage() }
           )
         }
 

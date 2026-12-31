@@ -31,8 +31,15 @@ class WardrobeRepository(private val dao: WardrobeDao) {
     }
   }
   
-  suspend fun createFolder(name: String, parentId: Long?) =
-    dao.insertFolder(FolderEntity(name = name.trim(), parentId = parentId))
+  suspend fun createFolder(name: String, parentId: Long?, colorRgb: Int? = null) {
+    dao.insertFolder(
+      FolderEntity(
+        name = name.trim(),
+        parentId = parentId,
+        colorRgb = colorRgb
+      )
+    )
+  }
   
   suspend fun updateFolder(folder: FolderEntity) = dao.updateFolder(folder)
   

@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     MaterialEntity::class,
     ClothingItemEntity::class
   ],
-  version = 2,
+  version = 3,
   exportSchema = false
 )
 
@@ -28,6 +28,25 @@ abstract class WardrobeDatabase : RoomDatabase() {
     private val MIGRATION_1_2 = object : Migration(1, 2) {
       override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE clothing_items ADD COLUMN image_path TEXT")
+      }
+    }
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE folders ADD COLUMN color_rgb INTEGER")
+        db.execSQL("ALTER TABLE clothing_items ADD COLUMN full_image_path TEXT")
+      }
+    }
+
+    fun getInstance(context: Context): WardrobeDatabase {
+      return INSTANCE ?: synchronized(this) {
+        INSTANCE ?: Room.databaseBuilder(
+          context.applicationContext,
+          WardrobeDatabase::class.java,
+          "my_wardrobe.db"
+        )
+          .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+          .build()
+          .also { INSTANCE = it }
       }
     }
 
