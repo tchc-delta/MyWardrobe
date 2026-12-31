@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
   entities = [
@@ -13,7 +15,7 @@ import androidx.room.RoomDatabase
     MaterialEntity::class,
     ClothingItemEntity::class
   ],
-  version = 1,
+  version = 2,
   exportSchema = false
 )
 
@@ -23,14 +25,21 @@ abstract class WardrobeDatabase : RoomDatabase() {
   companion object {
     @Volatile
     private var INSTANCE: WardrobeDatabase? = null
-    
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE clothing_items ADD COLUMN image_path TEXT")
+      }
+    }
+
     fun getInstance(context: Context): WardrobeDatabase {
       return INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
           context.applicationContext,
           WardrobeDatabase::class.java,
           "my_wardrobe.db"
-        ).build().also { INSTANCE = it }
+        ).addMigrations(MIGRATION_1_2)
+          .addCallback(seedCallback(context))
+          .build()
       }
     }
   }

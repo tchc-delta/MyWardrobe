@@ -93,5 +93,7 @@ data class ClothingItemEntity(
   @ColumnInfo(name = "material_id") val materialId: Long,
   @ColumnInfo(name = "color_rgb") val colorRgb: Int, // Packed 0xFFRRGGBB
   val notes: String = "",
-  @ColumnInfo(name = "store_url") val storeUrl: String = ""
+  @ColumnInfo(name = "store_url") val storeUrl: String = "",
+  @ColumnInfo(name = "image_path")
+  val imagePath: String? = null
 )
