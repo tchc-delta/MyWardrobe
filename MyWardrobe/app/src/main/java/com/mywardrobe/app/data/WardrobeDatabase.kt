@@ -38,8 +38,8 @@ abstract class WardrobeDatabase : RoomDatabase() {
           WardrobeDatabase::class.java,
           "my_wardrobe.db"
         ).addMigrations(MIGRATION_1_2)
-          .addCallback(seedCallback(context))
           .build()
+          .also { INSTANCE = it }
       }
     }
   }
