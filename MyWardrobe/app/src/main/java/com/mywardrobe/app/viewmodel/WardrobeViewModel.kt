@@ -110,6 +110,10 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       else -> null
     }
     
+    val typeMap = types.associateBy { it.id }
+    val subTypeMap = subTypes.associateBy { it.id }
+    val materialMap = materials.associateBy { it.id }
+
     val filteredItems = allItems.filter { item ->
       val sub = subTypeMap[item.subtypeId]
       val matchesFolder = allowedFolderIds == null || item.folderId in allowedFolderIds
@@ -124,10 +128,6 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       
       matchesFolder && matchesSearch && matchesType && matchesSubType && matchesMaterial && matchesColor
     }
-
-    val typeMap = types.associateBy { it.id }
-    val subTypeMap = subTypes.associateBy { it.id }
-    val materialMap = materials.associateBy { it.id }
 
     val sortedItems = when (filter.sortOption) {
       SortOption.NAME -> filteredItems.sortedBy { it.name.lowercase() }
