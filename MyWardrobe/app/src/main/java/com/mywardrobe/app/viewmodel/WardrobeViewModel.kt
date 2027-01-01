@@ -110,10 +110,6 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       else -> null
     }
     
-    val typeMap = types.associateBy { it.id }
-    val subTypeMap = subTypes.associateBy { it.id }
-    val materialMap = materials.associateBy { it.id }
-    
     val filteredItems = allItems.filter { item ->
       val sub = subTypeMap[item.subtypeId]
       val matchesFolder = allowedFolderIds == null || item.folderId in allowedFolderIds
@@ -127,23 +123,27 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
         colorDistance(item.colorRgb, filter.targetColorRgb) <= 100.0
       
       matchesFolder && matchesSearch && matchesType && matchesSubType && matchesMaterial && matchesColor
-    }.sortedWith { a, b ->
-      val sortedItems = when (filter.sortOption) {
-        SortOption.NAME -> filteredItems.sortedBy { it.name.lowercase() }
-        SortOption.TYPE -> filteredItems.sortedBy {
-          val sub = subTypeMap[it.subtypeId]
-          val typeName = typeMap[sub?.typeId]?.name.orEmpty()
-          "$typeName ${sub?.name.orEmpty()}".lowercase()
-        }
-        SortOption.MATERIAL -> filteredItems.sortedBy {
-          materialMap[it.materialId]?.name.orEmpty().lowercase()
-        }
-        SortOption.COLOR -> filteredItems.sortedBy {
-          rgbDistance(it.colorRgb, filter.targetColorRgb)
-        }
-      }.let { list ->
-        if (filter.sortOrder == SortOrder.DESCENDING) list.reversed() else list
+    }
+
+    val typeMap = types.associateBy { it.id }
+    val subTypeMap = subTypes.associateBy { it.id }
+    val materialMap = materials.associateBy { it.id }
+
+    val sortedItems = when (filter.sortOption) {
+      SortOption.NAME -> filteredItems.sortedBy { it.name.lowercase() }
+      SortOption.TYPE -> filteredItems.sortedBy {
+        val sub = subTypeMap[it.subtypeId]
+        val typeName = typeMap[sub?.typeId]?.name.orEmpty()
+        "$typeName ${sub?.name.orEmpty()}".lowercase()
       }
+      SortOption.MATERIAL -> filteredItems.sortedBy {
+        materialMap[it.materialId]?.name.orEmpty().lowercase()
+      }
+      SortOption.COLOR -> filteredItems.sortedBy {
+        colorDistance(it.colorRgb, filter.targetColorRgb)
+      }
+    }.let { list ->
+      if (filter.sortOrder == SortOrder.DESCENDING) list.reversed() else list
     }
     
     WardrobeUiState(
