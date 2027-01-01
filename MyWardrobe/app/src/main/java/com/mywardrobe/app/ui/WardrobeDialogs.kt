@@ -28,10 +28,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.mywardrobe.app.R
@@ -43,6 +44,7 @@ import com.mywardrobe.app.data.FolderEntity
 import com.mywardrobe.app.data.MaterialEntity
 import com.mywardrobe.app.viewmodel.FilterState
 import com.mywardrobe.app.viewmodel.SortOption
+import com.mywardrobe.app.viewmodel.SortOrder
 import com.mywardrobe.app.viewmodel.WardrobeUiState
 import com.mywardrobe.app.viewmodel.WardrobeViewModel
 import java.io.File
@@ -509,8 +511,10 @@ fun AddEditClothingDialog(
           )
         }
 
-        RgbSliderGroup(r, g, b) { nr, ng, nb -> r = nr; g = ng; b = nb }
-        
+        RgbSliderRow(label = "R", value = r, onValueChange = { r = it })
+        RgbSliderRow(label = "G", value = g, onValueChange = { g = it })
+        RgbSliderRow(label = "B", value = b, onValueChange = { b = it })
+
         OutlinedTextField(
           value = storeUrl,
           onValueChange = { storeUrl = it },
@@ -1046,11 +1050,11 @@ private fun RgbSliderGroup(
 ) {
   Column {
     Text("R: ${r.toInt()}", style = MaterialTheme.typography.labelSmall)
-    RgbSliderRow(label = "R", value = r, onValueChange = { r = it })
+    Slider(value = r, onValueChange = { onChange(it, g, b) }, valueRange = 0f..255f)
     Text("G: ${g.toInt()}", style = MaterialTheme.typography.labelSmall)
-    RgbSliderRow(label = "G", value = g, onValueChange = { g = it })
+    Slider(value = g, onValueChange = { onChange(r, it, b) }, valueRange = 0f..255f)
     Text("B: ${b.toInt()}", style = MaterialTheme.typography.labelSmall)
-    RgbSliderRow(label = "B", value = b, onValueChange = { b = it })
+    Slider(value = b, onValueChange = { onChange(r, g, it) }, valueRange = 0f..255f)
   }
 }
 

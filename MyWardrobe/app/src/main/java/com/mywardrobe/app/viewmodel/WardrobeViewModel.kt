@@ -43,7 +43,7 @@ data class FilterState(
   val selectedMaterialId: Long? = null,
   val useColorFilter: Boolean = false,
   val targetColorRgb: Int = AndroidColor.rgb(43, 65, 98),
-  val sortOption: SortOption = SortOption.NAME
+  val sortOption: SortOption = SortOption.NAME,
   val sortOrder: SortOrder = SortOrder.ASCENDING
 )
 
@@ -110,8 +110,8 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
       else -> null
     }
     
-    val subTypeMap = subTypes.associateBy { it.id }
     val typeMap = types.associateBy { it.id }
+    val subTypeMap = subTypes.associateBy { it.id }
     val materialMap = materials.associateBy { it.id }
     
     val filteredItems = allItems.filter { item ->
@@ -147,15 +147,15 @@ class WardrobeViewModel(application: Application) : AndroidViewModel(application
     }
     
     WardrobeUiState(
-        allFolders = allFolders,
-        allItems = allItems,
-        visibleFolders = visibleFolders,
-        breadcrumbs = breadcrumbs,
-        visibleItems = filteredItems,
-        types = types,
-        subTypes = subTypes,
-        materials = materials,
-        filter = filter
+      allFolders = allFolders,
+      allItems = allItems,
+      visibleFolders = visibleFolders,
+      breadcrumbs = breadcrumbs,
+      visibleItems = sortedItems,
+      types = types,
+      subTypes = subTypes,
+      materials = materials,
+      filter = filter
     )
 
   }.stateIn(

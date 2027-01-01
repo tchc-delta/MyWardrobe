@@ -490,6 +490,7 @@ private fun FolderCard(
   onDelete: () -> Unit
 ) {
   var menuExpanded by remember { mutableStateOf(false) }
+  val folderColor = folder.colorRgb?.let { Color(it) }
 
   Card(
     modifier = Modifier
