@@ -125,11 +125,12 @@ object ImageStorageHelper {
   ): String? = withContext(Dispatchers.IO) {
     var workingBitmap: Bitmap? = null
     try {
-      workingBitmap = decodeSampledBitmap(context, sourceUri, maxDimPx = 2048)
+      val decodedBitmap = decodeSampledBitmap(context, sourceUri, maxDimPx = 2048)
         ?: return@withContext null
+      workingBitmap = decodedBitmap
 
       val baos = ByteArrayOutputStream()
-      var current = workingBitmap
+      var current: Bitmap = decodedBitmap
       var quality = 90
 
       while (true) {
@@ -144,7 +145,7 @@ object ImageStorageHelper {
           val newH = (current.height * 0.8f).roundToInt().coerceAtLeast(256)
           if (newW == current.width && newH == current.height) break
           val resized = Bitmap.createScaledBitmap(current, newW, newH, true)
-          if (current !== workingBitmap) current.recycle()
+          if (current !== decodedBitmap) current.recycle()
           current = resized
           quality = 80
         }
@@ -156,8 +157,8 @@ object ImageStorageHelper {
         fos.write(baos.toByteArray())
       }
 
-      if (current !== workingBitmap) current.recycle()
-      workingBitmap.recycle()
+      if (current !== decodedBitmap) current.recycle()
+      decodedBitmap.recycle()
       outFile.absolutePath
     } catch (e: Exception) {
       workingBitmap?.recycle()
